@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "FitCoach — Personal AI Fitness & Nutrition",
   "short_name": "FitCoach",
   "description": "Adaptive 12-week strength training, Indian budget nutrition, and AI coaching.",
@@ -19,12 +20,13 @@
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
