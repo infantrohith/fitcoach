@@ -1,4 +1,5 @@
 import { Cloud, CloudOff, Download, RefreshCw } from "lucide-react";
+import { Button } from "./ui/Primitives";
 
 interface SyncBannerProps {
   online: boolean;
@@ -20,8 +21,8 @@ export function SyncBanner({
   onInstall,
 }: SyncBannerProps) {
   return (
-    <div className="sync-bar">
-      <div className={`sync-pill ${!online ? "offline" : pendingCount > 0 ? "pending" : "online"}`}>
+    <div className="fc-sync-bar">
+      <div className={`fc-sync-pill ${!online ? "offline" : pendingCount > 0 ? "pending" : "online"}`}>
         {online ? <Cloud size={13} /> : <CloudOff size={13} />}
         <span>
           {!online
@@ -31,21 +32,21 @@ export function SyncBanner({
             : syncing
               ? "Syncing..."
               : pendingCount > 0
-                ? `${pendingCount} pending sync`
+                ? `${pendingCount} pending`
                 : "Synced"}
         </span>
       </div>
 
       {online && pendingCount > 0 && !syncing && (
-        <button type="button" className="link-btn small" onClick={onRetrySync} title={syncError}>
-          <RefreshCw size={12} /> Sync now
+        <button type="button" className="fc-link-btn" onClick={onRetrySync} title={syncError}>
+          <RefreshCw size={12} /> Sync
         </button>
       )}
 
       {canInstall && (
-        <button type="button" className="install-pill" onClick={onInstall}>
+        <Button type="button" variant="secondary" size="sm" onClick={onInstall}>
           <Download size={13} /> Install
-        </button>
+        </Button>
       )}
     </div>
   );

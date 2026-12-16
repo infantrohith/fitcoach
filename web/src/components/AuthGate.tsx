@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session as AuthSession } from "@supabase/supabase-js";
 import { Activity, ArrowRight, CheckCircle2, Lock, Mail, RefreshCw, ShieldCheck } from "lucide-react";
 import { sb } from "../lib";
+import { Button } from "./ui/Primitives";
 
 interface AuthGateProps {
   session: AuthSession | null;
@@ -157,16 +158,16 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
 
   if (recoveryMode) {
     return (
-      <div className="auth-shell">
-        <div className="auth-panel glass-panel">
-          <div className="brand-lockup">
-            <span className="brand-mark"><Activity size={20} /></span>
-            <span>FitCoach</span>
+      <div className="fc-auth-shell">
+        <div className="fc-card fc-auth-card fc-stack-md">
+          <div className="fc-row-wrap">
+            <span className="fc-brand-mark"><Activity size={18} /></span>
+            <strong>FitCoach</strong>
           </div>
           <h1>Set new password</h1>
-          <p className="muted">Choose a strong password of at least 8 characters.</p>
-          <form onSubmit={handlePasswordUpdate} className="stack-md">
-            <label className="field">
+          <p className="fc-muted-sm">Choose a strong password of at least 8 characters.</p>
+          <form onSubmit={handlePasswordUpdate} className="fc-stack-md">
+            <label className="fc-field">
               <span>New password</span>
               <input
                 type="password"
@@ -177,39 +178,38 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
                 placeholder="At least 8 characters"
               />
             </label>
-            {err && <p role="alert" className="alert-warn">{err}</p>}
-            <button className="btn-primary" disabled={busy}>Update password</button>
+            {err && <p role="alert" className="fc-alert warn">{err}</p>}
+            <Button type="submit" fullWidth disabled={busy}>Update password</Button>
           </form>
         </div>
       </div>
     );
   }
 
-  // Authenticated but email is NOT confirmed -> strict gate!
   if (session && !isUserVerified(session)) {
     return (
-      <div className="auth-shell">
-        <div className="auth-panel glass-panel">
-          <div className="brand-lockup">
-            <span className="brand-mark"><ShieldCheck size={20} /></span>
-            <span>Email Verification</span>
+      <div className="fc-auth-shell">
+        <div className="fc-card fc-auth-card fc-stack-md">
+          <div className="fc-row-wrap">
+            <span className="fc-brand-mark"><ShieldCheck size={18} /></span>
+            <strong>Email Verification</strong>
           </div>
           <h1>Confirm your email</h1>
-          <p className="muted">
+          <p className="fc-muted-sm">
             We sent a verification link to <strong>{session.user.email}</strong>. Verify your email before accessing workouts, nutrition, and AI coaching.
           </p>
-          {err && <p role="alert" className="alert-warn">{err}</p>}
-          {info && <p role="status" className="alert-ok">{info}</p>}
-          <div className="stack-sm">
-            <button type="button" className="btn-primary" disabled={busy} onClick={handleRefreshCheck}>
+          {err && <p role="alert" className="fc-alert warn">{err}</p>}
+          {info && <p role="status" className="fc-alert ok">{info}</p>}
+          <div className="fc-stack-sm">
+            <Button type="button" fullWidth disabled={busy} onClick={handleRefreshCheck}>
               <RefreshCw size={16} /> I verified my email
-            </button>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={handleResend}>
+            </Button>
+            <Button type="button" variant="secondary" fullWidth disabled={busy} onClick={handleResend}>
               <Mail size={16} /> Resend confirmation email
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => sb.auth.signOut()}>
+            </Button>
+            <Button type="button" variant="ghost" fullWidth onClick={() => sb.auth.signOut()}>
               Sign out and switch account
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -217,32 +217,35 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
   }
 
   return (
-    <div className="auth-shell">
-      <div className="auth-panel glass-panel">
-        <div className="brand-lockup">
-          <span className="brand-mark"><Activity size={20} /></span>
-          <span>FitCoach</span>
+    <div className="fc-auth-shell">
+      <div className="fc-card fc-auth-card fc-stack-md">
+        <div className="fc-row-wrap">
+          <span className="fc-brand-mark"><Activity size={18} /></span>
+          <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>FitCoach</strong>
         </div>
-        <h1>
-          {mode === "signin"
-            ? "Train with precision"
-            : mode === "signup"
-              ? "Create your account"
-              : "Reset password"}
-        </h1>
-        <p className="muted">
-          {mode === "signin"
-            ? "Adaptive strength programming, Indian budget nutrition, and AI coaching synced across devices."
-            : mode === "signup"
-              ? "Start your 12-week personalised block. Email verification keeps your training log protected."
-              : "Enter your account email and we will send a secure recovery link."}
-        </p>
 
-        <form onSubmit={handleSubmit} className="stack-md">
-          <label className="field">
+        <div className="fc-stack-xs">
+          <h1>
+            {mode === "signin"
+              ? "Train with precision"
+              : mode === "signup"
+                ? "Create your account"
+                : "Reset password"}
+          </h1>
+          <p className="fc-muted-sm">
+            {mode === "signin"
+              ? "Adaptive strength programming, Indian budget nutrition, and AI coaching."
+              : mode === "signup"
+                ? "Start your 12-week personalised block with email-verified sync."
+                : "Enter your account email and we will send a recovery link."}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="fc-stack-md">
+          <label className="fc-field">
             <span>Email</span>
-            <div className="input-icon-wrap">
-              <Mail size={16} className="input-icon" />
+            <div className="fc-input-icon-wrap">
+              <Mail size={16} className="fc-input-icon" />
               <input
                 type="email"
                 required
@@ -255,10 +258,10 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
           </label>
 
           {mode !== "forgot" && (
-            <label className="field">
+            <label className="fc-field">
               <span>Password</span>
-              <div className="input-icon-wrap">
-                <Lock size={16} className="input-icon" />
+              <div className="fc-input-icon-wrap">
+                <Lock size={16} className="fc-input-icon" />
                 <input
                   type="password"
                   required
@@ -272,14 +275,14 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
             </label>
           )}
 
-          {err && <p role="alert" className="alert-warn">{err}</p>}
+          {err && <p role="alert" className="fc-alert warn">{err}</p>}
           {info && (
-            <p role="status" className="alert-ok">
+            <p role="status" className="fc-alert ok">
               <CheckCircle2 size={15} /> {info}
             </p>
           )}
 
-          <button className="btn-primary" disabled={busy}>
+          <Button type="submit" size="lg" fullWidth disabled={busy}>
             {busy
               ? "Please wait..."
               : mode === "signin"
@@ -288,22 +291,22 @@ export function AuthGate({ session, onVerifiedSession }: AuthGateProps) {
                   ? "Create account"
                   : "Send reset link"}
             <ArrowRight size={16} />
-          </button>
+          </Button>
         </form>
 
-        <div className="auth-footer">
+        <div className="fc-row-between" style={{ paddingTop: 10, borderTop: "1px solid var(--border)" }}>
           {mode === "signin" && (
             <>
-              <button type="button" className="link-btn" onClick={() => { setMode("signup"); setErr(""); setInfo(""); }}>
+              <button type="button" className="fc-link-btn" onClick={() => { setMode("signup"); setErr(""); setInfo(""); }}>
                 Create an account
               </button>
-              <button type="button" className="link-btn" onClick={() => { setMode("forgot"); setErr(""); setInfo(""); }}>
+              <button type="button" className="fc-link-btn" onClick={() => { setMode("forgot"); setErr(""); setInfo(""); }}>
                 Forgot password?
               </button>
             </>
           )}
           {mode !== "signin" && (
-            <button type="button" className="link-btn" onClick={() => { setMode("signin"); setErr(""); setInfo(""); }}>
+            <button type="button" className="fc-link-btn" onClick={() => { setMode("signin"); setErr(""); setInfo(""); }}>
               Back to sign in
             </button>
           )}

@@ -1,81 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { Award, Flame, Footprints, Scale, TrendingUp } from "lucide-react";
+import { Award, Flame, Footprints, Scale, TrendingUp, Utensils } from "lucide-react";
 import { sb } from "../lib";
-import type { RunLogRow, WeighInRow, WorkoutLogRow } from "../types";
-import { formatShortDate } from "../utils/date";
-import { computePersonalRecords } from "../utils/progression";
+import type { MealLog, Programme, RunLogRow, WeighInRow, WorkoutLogRow } from "../types";
+import { formatShortDate, localIsoDate } from "../utils/date";
+import { computePersonalRecords, getCurrentProgrammeWeek } from "../utils/progression";
+import { LineChart } from "./ui/LineChart";
+import { EmptyState, MetricCard } from "./ui/Primitives";
 
 interface ProgressViewProps {
   uid: string;
+  programme?: Programme | null;
 }
 
-function TrendChart({
-  points,
-  unit,
-  color,
-}: {
-  points: Array<{ label: string; value: number }>;
-  unit: string;
-  color: string;
-}) {
-  if (points.length < 2) {
-    return <p className="muted small">Log at least two entries to unlock trend visualization.</p>;
-  }
-  const vals = points.map((p) => p.value);
-  const max = Math.max(...vals);
-  const min = Math.min(...vals);
-  const span = max - min || 1;
-  const coords = points.map((p, idx) => {
-    const x = 14 + (idx / (points.length - 1)) * 292;
-    const y = 78 - ((p.value - min) / span) * 58;
-    return { x, y, ...p };
-  });
-  const line = coords.map((c) => `${c.x},${c.y}`).join(" ");
-  const area = `${coords[0].x},88 ${line} ${coords[coords.length - 1].x},88`;
-  const gradId = `grad-${color.replace(/[^a-zA-Z0-9]/g, "")}-${unit}`;
-
-  return (
-    <div className="chart-wrap">
-      <svg viewBox="0 0 320 98" className="trend-svg" role="img" aria-label={`Trend chart in ${unit}`}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polygon points={area} fill={`url(#${gradId})`} />
-        <polyline points={line} fill="none" stroke={color} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-        {coords.map((c, i) => (
-          <circle key={i} cx={c.x} cy={c.y} r={i === coords.length - 1 ? 3.5 : 2} fill={color} />
-        ))}
-        <text x="6" y="13" fill="rgba(255,255,255,0.55)" fontSize="9">
-          {Math.round(max * 10) / 10} {unit}
-        </text>
-        <text x="6" y="93" fill="rgba(255,255,255,0.45)" fontSize="9">
-          {Math.round(min * 10) / 10} {unit}
-        </text>
-        <text x="314" y="93" fill="rgba(255,255,255,0.55)" fontSize="9" textAnchor="end">
-          {points[points.length - 1].label}
-        </text>
-      </svg>
-    </div>
-  );
-}
-
-export function ProgressView({ uid }: ProgressViewProps) {
+export function ProgressView({ uid, programme }: ProgressViewProps) {
   const [weighIns, setWeighIns] = useState<WeighInRow[]>([]);
   const [runs, setRuns] = useState<RunLogRow[]>([]);
   const [logs, setLogs] = useState<WorkoutLogRow[]>([]);
+  const [mealLogs, setMealLogs] = useState<MealLog[]>([]);
+  const currentProgWeek = getCurrentProgrammeWeek(programme ?? null, localIsoDate());
 
   useEffect(() => {
     Promise.all([
       sb.from("weigh_ins").select("*").eq("user_id", uid).order("day", { ascending: true }).order("id", { ascending: true }),
       sb.from("runs").select("*").eq("user_id", uid).order("day", { ascending: true }).order("id", { ascending: true }),
       sb.from("workout_logs").select("*").eq("user_id", uid).order("day", { ascending: true }).order("id", { ascending: true }),
-    ]).then(([w, r, l]) => {
+      sb.from("meal_logs").select("day,calories,protein_g").eq("user_id", uid).order("day", { ascending: true }).limit(120),
+    ]).then(([w, r, l, m]) => {
       if (w.data) setWeighIns(w.data as WeighInRow[]);
       if (r.data) setRuns(r.data as RunLogRow[]);
       if (l.data) setLogs(l.data as WorkoutLogRow[]);
+      if (!m.error && m.data) setMealLogs(m.data as MealLog[]);
     });
   }, [uid]);
 
@@ -103,91 +57,168 @@ export function ProgressView({ uid }: ProgressViewProps) {
       .map(([day, val]) => ({ label: formatShortDate(day), value: Math.round(val) }));
   }, [logs]);
 
+  const caloriePoints = useMemo(() => {
+    const byDate = new Map<string, number>();
+    for (const m of mealLogs) {
+      byDate.set(m.day, (byDate.get(m.day) ?? 0) + Number(m.calories || 0));
+    }
+    return Array.from(byDate.entries())
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([day, val]) => ({ label: formatShortDate(day), value: Math.round(val) }));
+  }, [mealLogs]);
+
   const prs = useMemo(() => computePersonalRecords(logs), [logs]);
   const latestRun = runs[runs.length - 1];
   const latestWeight = weighIns[weighIns.length - 1];
+  const activeDaysCount = new Set([...logs.map((l) => l.day), ...runs.map((r) => r.day)]).size;
 
   return (
-    <div className="page-stack">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Trends & Personal Records</p>
-          <h1>Progress</h1>
-        </div>
+    <div className="fc-stack-lg">
+      <header>
+        <p className="fc-muted-sm">Trends, Consistency & PRs</p>
+        <h1>Progress</h1>
       </header>
 
-      <div className="summary-metrics">
-        <div className="metric-box">
-          <span className="metric-label">Latest Weight</span>
-          <strong className="tabular">{latestWeight ? `${latestWeight.kg} kg` : "—"}</strong>
-        </div>
-        <div className="metric-box">
-          <span className="metric-label">Workout Sessions</span>
-          <strong className="tabular">{new Set(logs.map((l) => l.day)).size}</strong>
-        </div>
-        <div className="metric-box">
-          <span className="metric-label">Runs Logged</span>
-          <strong className="tabular">{runs.length}</strong>
-        </div>
-        <div className="metric-box">
-          <span className="metric-label">Latest Run Pace</span>
-          <strong className="tabular">
-            {latestRun ? `${(Number(latestRun.minutes) / Number(latestRun.km)).toFixed(1)} min/km` : "—"}
-          </strong>
-        </div>
+      <div className="fc-metrics-grid">
+        <MetricCard
+          label="Body weight"
+          value={latestWeight ? `${latestWeight.kg} kg` : "—"}
+          sub={latestWeight ? formatShortDate(latestWeight.day) : "No weigh-in yet"}
+          icon={<Scale size={15} />}
+        />
+        <MetricCard
+          label="Active days"
+          value={activeDaysCount}
+          sub="Workouts & runs"
+          accent={activeDaysCount > 0}
+          icon={<Flame size={15} />}
+        />
+        <MetricCard
+          label="Runs logged"
+          value={runs.length}
+          sub={latestRun ? `${(Number(latestRun.minutes) / Number(latestRun.km)).toFixed(1)} min/km` : "No runs yet"}
+          icon={<Footprints size={15} />}
+        />
+        <MetricCard
+          label="12-Week Block"
+          value={currentProgWeek ? `W${currentProgWeek.week}/12` : "Block 1"}
+          sub={currentProgWeek ? currentProgWeek.phase : "Active"}
+          icon={<TrendingUp size={15} />}
+        />
       </div>
 
-      <div className="two-col-panels">
-        <section className="glass-panel chart-panel">
-          <div className="row-between">
-            <h2><Scale size={17} /> Body Weight</h2>
-            {latestWeight && <span className="tabular muted small">{latestWeight.kg} kg</span>}
+      <div className="fc-two-col">
+        <section className="fc-card fc-stack-sm">
+          <div className="fc-row-between">
+            <h3><Scale size={16} className="text-lime" /> Body Weight</h3>
+            {latestWeight && <span className="fc-pill tabular">{latestWeight.kg} kg</span>}
           </div>
-          <TrendChart points={weightPoints} unit="kg" color="#5CC8FF" />
+          <LineChart
+            points={weightPoints}
+            unit="kg"
+            color="#B7F34A"
+            emptyTitle="No weight trend yet"
+            emptyHint="Log at least two morning weigh-ins to track your trajectory."
+          />
         </section>
 
-        <section className="glass-panel chart-panel">
-          <div className="row-between">
-            <h2><Flame size={17} /> Training Volume (kg × reps)</h2>
+        <section className="fc-card fc-stack-sm">
+          <div className="fc-row-between">
+            <h3><Flame size={16} className="text-lime" /> Strength Volume</h3>
             {volumePoints.length > 0 && (
-              <span className="tabular muted small">{volumePoints[volumePoints.length - 1].value.toLocaleString()} kg</span>
+              <span className="fc-pill tabular">{volumePoints[volumePoints.length - 1].value.toLocaleString()} kg</span>
             )}
           </div>
-          <TrendChart points={volumePoints} unit="kg" color="#6FBF8E" />
+          <LineChart
+            points={volumePoints}
+            unit="kg"
+            color="#69C482"
+            emptyTitle="No training volume yet"
+            emptyHint="Complete weighted sets in Workouts to track kg × reps progression."
+          />
         </section>
 
-        <section className="glass-panel chart-panel">
-          <div className="row-between">
-            <h2><Footprints size={17} /> Running Distance</h2>
-            {latestRun && <span className="tabular muted small">{latestRun.km} km</span>}
+        <section className="fc-card fc-stack-sm">
+          <div className="fc-row-between">
+            <h3><Footprints size={16} className="text-lime" /> Running Distance</h3>
+            {latestRun && <span className="fc-pill tabular">{latestRun.km} km</span>}
           </div>
-          <TrendChart points={runPoints} unit="km" color="#D9A441" />
+          <LineChart
+            points={runPoints}
+            unit="km"
+            color="#E2A94B"
+            emptyTitle="No runs recorded"
+            emptyHint="Log two runs to visualize distance and pace trends."
+          />
         </section>
 
-        <section className="glass-panel chart-panel">
-          <div className="row-between">
-            <h2><Award size={17} /> Personal Records (Est. 1RM)</h2>
-            <TrendingUp size={16} className="muted" />
+        <section className="fc-card fc-stack-sm">
+          <div className="fc-row-between">
+            <h3><Utensils size={16} className="text-lime" /> Nutrition Consistency</h3>
+            {caloriePoints.length > 0 && (
+              <span className="fc-pill tabular">{caloriePoints.length} days</span>
+            )}
           </div>
-          {prs.length === 0 ? (
-            <p className="muted small">Complete weighted sets to track estimated 1RM personal records.</p>
-          ) : (
-            <div className="pr-list">
-              {prs.slice(0, 8).map((p) => (
-                <div key={p.exercise} className="kv-row">
-                  <div>
-                    <strong>{p.exercise}</strong>
-                    <div className="muted small tabular">
-                      {p.best_weight_kg} kg × {p.best_reps} reps · {formatShortDate(p.achieved_on)}
-                    </div>
-                  </div>
-                  <span className="ppr-badge tabular">{p.best_e1rm} kg e1RM</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <LineChart
+            points={caloriePoints}
+            unit="kcal"
+            color="#8EB8FF"
+            emptyTitle="No meal history yet"
+            emptyHint="Log daily meals on two or more days to view calorie consistency."
+          />
         </section>
       </div>
+
+      {/* Personal Records */}
+      <section className="fc-card fc-stack-sm">
+        <div className="fc-row-between">
+          <h2><Award size={17} className="text-lime" /> Personal Records (Est. 1RM)</h2>
+        </div>
+        {prs.length === 0 ? (
+          <EmptyState
+            icon={<Award size={18} />}
+            title="No personal records yet"
+            description="Complete weighted exercises in the Active workout logger to calculate your estimated 1RM."
+          />
+        ) : (
+          <div>
+            {prs.slice(0, 10).map((p) => (
+              <div key={p.exercise} className="fc-kv-row">
+                <div>
+                  <strong>{p.exercise}</strong>
+                  <div className="fc-muted-sm tabular">
+                    {p.best_weight_kg} kg × {p.best_reps} reps · {formatShortDate(p.achieved_on)}
+                  </div>
+                </div>
+                <span className="fc-ppr-badge tabular">{p.best_e1rm} kg</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 12-Week Programme Map */}
+      {programme?.weeks && (
+        <section className="fc-card fc-stack-sm">
+          <h2>{programme.title}</h2>
+          <div className="fc-week-cards">
+            {programme.weeks.map((w) => {
+              const isCurrent = currentProgWeek?.week === w.week;
+              return (
+                <div
+                  key={w.week}
+                  className={`fc-week-day-btn ${w.isDeload ? "kind-jog" : w.isHold ? "kind-lite" : "kind-lift"} ${isCurrent ? "today" : ""}`}
+                  style={{ cursor: "default" }}
+                >
+                  <span className="tabular fc-muted-sm">W{w.week}</span>
+                  <strong className="cap" style={{ fontSize: "0.8rem" }}>{w.phase}</strong>
+                  <span className="fc-subtle-sm">RPE {w.targetRpe}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

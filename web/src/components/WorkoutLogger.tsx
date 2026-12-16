@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Award, Check, Clock, Footprints, HelpCircle, Minus, Plus, Scale, Timer } from "lucide-react";
-import { findExerciseByName } from "../data/exercises";
+import { Award, Check, ChevronLeft, ChevronRight, Clock, Footprints, HelpCircle, Minus, Plus, Scale, Timer } from "lucide-react";
+import { findExerciseByName, MUSCLE_LABELS } from "../data/exercises";
 import { sb } from "../lib";
 import type { DifficultyRating, Programme, Session, SetLog, WorkoutLogRow } from "../types";
 import { localIsoDate } from "../utils/date";
 import { saveWithOfflineFallback } from "../utils/offlineQueue";
 import { computePersonalRecords, estimateE1RM, getCurrentProgrammeWeek, recommendNextWeight } from "../utils/progression";
+import { ExerciseVisual } from "./ExerciseVisual";
+import { Button, ProgressBar } from "./ui/Primitives";
 
 interface WorkoutLoggerProps {
   uid: string;
@@ -14,6 +16,7 @@ interface WorkoutLoggerProps {
   programme: Programme | null;
   onInspectExercise: (name: string) => void;
   onSyncedChange: () => void;
+  onToast?: (tone: "success" | "error", msg: string) => void;
 }
 
 export function WorkoutLogger({
@@ -23,11 +26,13 @@ export function WorkoutLogger({
   programme,
   onInspectExercise,
   onSyncedChange,
+  onToast,
 }: WorkoutLoggerProps) {
   const todayIso = localIsoDate();
   const exercises = today?.ex ?? [];
   const currentProgWeek = getCurrentProgrammeWeek(programme, todayIso);
 
+  const [activeIdx, setActiveIdx] = useState(0);
   const [history, setHistory] = useState<WorkoutLogRow[]>([]);
   const [setsByEx, setSetsByEx] = useState<Record<string, SetLog[]>>({});
   const [notesByEx, setNotesByEx] = useState<Record<string, string>>({});
@@ -38,7 +43,6 @@ export function WorkoutLogger({
   const [prBanner, setPrBanner] = useState<string[]>([]);
   const [msg, setMsg] = useState("");
 
-  // Run & Weigh-in quick inputs
   const [km, setKm] = useState("");
   const [mn, setMn] = useState("");
   const [effort, setEffort] = useState<"easy" | "tempo" | "intervals" | "long">("easy");
@@ -58,7 +62,6 @@ export function WorkoutLogger({
 
   const existingPrs = useMemo(() => computePersonalRecords(history), [history]);
 
-  // Initialize set rows when session key/exercises change or history arrives for untouched sets
   const exSignature = exercises.join("|");
   useEffect(() => {
     const count = today?.targetSets ?? 3;
@@ -88,6 +91,7 @@ export function WorkoutLogger({
       }
       return next;
     });
+    if (activeIdx >= exercises.length) setActiveIdx(0);
   }, [exSignature, today?.targetSets, today?.targetReps, history.length]);
 
   useEffect(() => {
@@ -145,11 +149,12 @@ export function WorkoutLogger({
       }));
 
     if (rows.length === 0) {
-      setMsg("Mark at least one completed set before finishing.");
+      const err = "Complete at least one set before saving.";
+      setMsg(err);
+      onToast?.("error", err);
       return;
     }
 
-    // Check new PRs
     const newPrs: string[] = [];
     for (const r of rows) {
       const prev = existingPrs.find((p) => p.exercise.toLowerCase() === r.exercise.toLowerCase());
@@ -190,11 +195,11 @@ export function WorkoutLogger({
     setTimerRunning(false);
     setPrBanner(newPrs);
     setHistory((prev) => [...rows, ...prev]);
-    setMsg(
-      res.synced
-        ? `Saved ${rows.length} exercises (${durationMin} min).`
-        : `Saved offline (${rows.length} exercises) — queued for sync.`
-    );
+    const text = res.synced
+      ? `Saved ${rows.length} exercises (${durationMin} min).`
+      : `Saved offline (${rows.length} exercises) — queued for sync.`;
+    setMsg(text);
+    onToast?.("success", text);
     onSyncedChange();
   }
 
@@ -203,7 +208,7 @@ export function WorkoutLogger({
     const k = parseFloat(km);
     const m = parseFloat(mn);
     if (!(k > 0 && m > 0)) {
-      setMsg("Enter distance and duration above zero.");
+      setMsg("Enter distance and minutes above zero.");
       return;
     }
     const res = await saveWithOfflineFallback({
@@ -214,11 +219,9 @@ export function WorkoutLogger({
     setKm("");
     setMn("");
     setRunNote("");
-    setMsg(
-      res.synced
-        ? `Run saved (${k} km · ${(m / k).toFixed(1)} min/km pace).`
-        : `Run queued offline — will sync automatically.`
-    );
+    const text = res.synced ? `Run saved (${k} km · ${(m / k).toFixed(1)} min/km).` : "Run queued offline.";
+    setMsg(text);
+    onToast?.("success", text);
     onSyncedChange();
   }
 
@@ -235,153 +238,226 @@ export function WorkoutLogger({
       payload: { day: todayIso, kg: v },
     });
     setWeighKg("");
-    setMsg(res.synced ? `Weigh-in saved (${v} kg).` : `Weigh-in queued offline.`);
+    const text = res.synced ? `Weigh-in saved (${v} kg).` : "Weigh-in queued offline.";
+    setMsg(text);
+    onToast?.("success", text);
     onSyncedChange();
   }
 
   const mm = String(Math.floor(durationSec / 60)).padStart(2, "0");
   const ss = String(durationSec % 60).padStart(2, "0");
 
-  return (
-    <div className="page-stack">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Active Session · {todayKey}</p>
-          <h1>{today?.t ?? "Log Activity"}</h1>
-        </div>
+  const totalSets = exercises.reduce((sum, ex) => sum + (setsByEx[ex]?.length ?? 0), 0);
+  const doneSets = exercises.reduce(
+    (sum, ex) => sum + (setsByEx[ex]?.filter((s) => s.done).length ?? 0),
+    0
+  );
 
-        <div className="timers-bar">
+  const currentEx = exercises[activeIdx];
+  const currentMeta = currentEx ? findExerciseByName(currentEx) : undefined;
+  const currentRec = currentEx
+    ? recommendNextWeight({
+        exercise: currentEx,
+        history,
+        targetReps: today?.targetReps ?? currentMeta?.defaultReps ?? "8-12",
+        programmeWeek: currentProgWeek,
+        isBodyweight: currentMeta?.equipment === "bodyweight",
+      })
+    : null;
+  const currentSets = currentEx ? setsByEx[currentEx] ?? [] : [];
+
+  return (
+    <div className="fc-stack-md">
+      {/* Workout Progress & Timers */}
+      <div className="fc-card fc-stack-sm">
+        <div className="fc-row-between">
+          <div>
+            <span className="fc-pill lime">{todayKey} · {today?.t ?? "Active Session"}</span>
+          </div>
           <button
             type="button"
-            className={`timer-pill ${timerRunning ? "running" : ""}`}
+            className={`fc-pill ${timerRunning ? "lime" : ""}`}
+            style={{ cursor: "pointer" }}
             onClick={() => setTimerRunning((r) => !r)}
           >
-            <Clock size={14} /> <span className="tabular">{mm}:{ss}</span>
+            <Clock size={13} /> <span className="tabular">{mm}:{ss}</span>
           </button>
+        </div>
 
-          <div className="rest-controls">
-            <Timer size={14} className="muted" />
+        {exercises.length > 0 && (
+          <ProgressBar
+            value={doneSets}
+            max={Math.max(1, totalSets)}
+            label="Workout progress"
+            rightLabel={`${doneSets} / ${totalSets} sets`}
+          />
+        )}
+
+        <div className="fc-row-between">
+          <span className="fc-muted-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Timer size={14} /> Rest timer
+          </span>
+          <div className="fc-row-wrap">
             {restLeft > 0 ? (
-              <button type="button" className="timer-pill rest-active" onClick={() => setRestLeft(0)}>
-                Rest <span className="tabular">{restLeft}s</span> · Tap to clear
+              <button type="button" className="fc-pill lime" style={{ cursor: "pointer" }} onClick={() => setRestLeft(0)}>
+                <span className="tabular">{restLeft}s</span> · Tap to stop
               </button>
             ) : (
               [60, 90, 120].map((sec) => (
-                <button key={sec} type="button" className="rest-preset" onClick={() => setRestLeft(sec)}>
+                <button key={sec} type="button" className="fc-filter-chip" onClick={() => setRestLeft(sec)}>
                   {sec}s
                 </button>
               ))
             )}
           </div>
         </div>
-      </header>
+      </div>
 
       {prBanner.length > 0 && (
-        <div className="pr-banner" role="status">
-          <Award size={18} /> New personal record achieved on <strong>{prBanner.join(", ")}</strong>
+        <div className="fc-alert ok" role="status">
+          <Award size={18} /> New personal record on <strong>{prBanner.join(", ")}</strong>
         </div>
       )}
 
-      {msg && <p role="status" className="alert-ok">{msg}</p>}
+      {msg && <p role="status" className="fc-alert ok">{msg}</p>}
 
-      {exercises.length > 0 ? (
-        <section className="section-block stack-lg">
-          {exercises.map((ex) => {
-            const meta = findExerciseByName(ex);
-            const rec = recommendNextWeight({
-              exercise: ex,
-              history,
-              targetReps: today?.targetReps ?? meta?.defaultReps ?? "8-12",
-              programmeWeek: currentProgWeek,
-              isBodyweight: meta?.equipment === "bodyweight",
-            });
-            const list = setsByEx[ex] ?? [];
+      {exercises.length > 0 && currentEx ? (
+        <div className="fc-card fc-stack-md">
+          {/* Exercise Stepper */}
+          <div className="fc-chip-scroll">
+            {exercises.map((ex, i) => {
+              const exDone = (setsByEx[ex] ?? []).every((s) => s.done) && (setsByEx[ex]?.length ?? 0) > 0;
+              return (
+                <button
+                  key={ex}
+                  type="button"
+                  className={`fc-filter-chip ${i === activeIdx ? "active" : ""}`}
+                  onClick={() => setActiveIdx(i)}
+                >
+                  {i + 1}. {ex.split(" ")[0]} {exDone ? "✓" : ""}
+                </button>
+              );
+            })}
+          </div>
 
-            return (
-              <article key={ex} className="exercise-log-block">
-                <div className="row-between">
-                  <div>
-                    <div className="row-compact">
-                      <h3>{ex}</h3>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`View ${ex} instructions`}
-                        onClick={() => onInspectExercise(ex)}
-                      >
-                        <HelpCircle size={15} />
-                      </button>
-                    </div>
-                    <p className={`rec-note action-${rec.action}`}>
-                      {rec.reason}
-                    </p>
-                  </div>
-                  <div className="row-compact">
-                    <button type="button" className="icon-btn" aria-label={`Remove set from ${ex}`} onClick={() => removeSet(ex)}>
-                      <Minus size={14} />
-                    </button>
-                    <button type="button" className="icon-btn" aria-label={`Add set to ${ex}`} onClick={() => addSet(ex)}>
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                </div>
+          <div className="fc-row-between">
+            <div className="fc-row-wrap" style={{ flex: 1 }}>
+              <div className="fc-ex-thumb">
+                <ExerciseVisual pattern={currentMeta?.movementPattern ?? "push"} />
+              </div>
+              <div className="fc-stack-xs" style={{ flex: 1, minWidth: 160 }}>
+                <span className="fc-muted-sm tabular">
+                  Exercise {activeIdx + 1} of {exercises.length}
+                  {currentMeta ? ` · ${MUSCLE_LABELS[currentMeta.primaryMuscle]}` : ""}
+                </span>
+                <h2>{currentEx}</h2>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="fc-icon-btn"
+              aria-label={`View ${currentEx} instructions`}
+              onClick={() => onInspectExercise(currentEx)}
+            >
+              <HelpCircle size={17} />
+            </button>
+          </div>
 
-                <div className="set-rows">
-                  <div className="set-head muted small">
-                    <span>Set</span>
-                    <span>Weight (kg)</span>
-                    <span>Reps</span>
-                    <span>Done</span>
-                  </div>
-                  {list.map((s, idx) => (
-                    <div key={idx} className={`set-row ${s.done ? "done" : ""}`}>
-                      <span className="tabular muted">#{idx + 1}</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.5"
-                        min={0}
-                        aria-label={`${ex} set ${idx + 1} weight kg`}
-                        value={s.kg || ""}
-                        placeholder="0"
-                        onChange={(e) => updateSet(ex, idx, { kg: parseFloat(e.target.value) || 0 })}
-                      />
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        aria-label={`${ex} set ${idx + 1} reps`}
-                        value={s.reps || ""}
-                        placeholder="10"
-                        onChange={(e) => updateSet(ex, idx, { reps: parseInt(e.target.value, 10) || 0 })}
-                      />
-                      <button
-                        type="button"
-                        className={`check-circle ${s.done ? "checked" : ""}`}
-                        aria-label={`${ex} set ${idx + 1} done`}
-                        aria-pressed={s.done}
-                        onClick={() => updateSet(ex, idx, { done: !s.done })}
-                      >
-                        {s.done && <Check size={14} />}
-                      </button>
-                    </div>
-                  ))}
-                </div>
+          {currentRec && (
+            <div className="fc-card-elevated">
+              <span className="fc-muted-sm">{currentRec.reason}</span>
+            </div>
+          )}
 
+          <div className="fc-row-between">
+            <span className="fc-muted-sm">Sets ({currentSets.length})</span>
+            <div className="fc-row-wrap">
+              <button type="button" className="fc-icon-btn" aria-label={`Remove set from ${currentEx}`} onClick={() => removeSet(currentEx)}>
+                <Minus size={14} />
+              </button>
+              <button type="button" className="fc-icon-btn" aria-label={`Add set to ${currentEx}`} onClick={() => addSet(currentEx)}>
+                <Plus size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="fc-stack-sm">
+            <div className="fc-set-row fc-muted-sm">
+              <span>Set</span>
+              <span>Weight (kg)</span>
+              <span>Reps</span>
+              <span style={{ textAlign: "center" }}>Done</span>
+            </div>
+
+            {currentSets.map((s, idx) => (
+              <div key={idx} className="fc-set-row">
+                <span className="tabular fc-muted">#{idx + 1}</span>
                 <input
-                  type="text"
-                  className="note-input"
-                  placeholder="Exercise note (tempo, grip, pain-free range)..."
-                  value={notesByEx[ex] ?? ""}
-                  onChange={(e) => setNotesByEx((p) => ({ ...p, [ex]: e.target.value }))}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  min={0}
+                  aria-label={`${currentEx} set ${idx + 1} weight kg`}
+                  value={s.kg || ""}
+                  placeholder="0"
+                  onChange={(e) => updateSet(currentEx, idx, { kg: parseFloat(e.target.value) || 0 })}
                 />
-              </article>
-            );
-          })}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  aria-label={`${currentEx} set ${idx + 1} reps`}
+                  value={s.reps || ""}
+                  placeholder="10"
+                  onChange={(e) => updateSet(currentEx, idx, { reps: parseInt(e.target.value, 10) || 0 })}
+                />
+                <button
+                  type="button"
+                  className={`fc-set-check ${s.done ? "checked" : ""}`}
+                  aria-label={`${currentEx} set ${idx + 1} done`}
+                  aria-pressed={s.done}
+                  onClick={() => updateSet(currentEx, idx, { done: !s.done })}
+                >
+                  <Check size={17} />
+                </button>
+              </div>
+            ))}
+          </div>
 
-          <div className="difficulty-row">
-            <span className="muted small">How did this session feel?</span>
-            <div className="segmented">
+          <input
+            type="text"
+            placeholder="Exercise note (tempo, grip, pain-free range)..."
+            value={notesByEx[currentEx] ?? ""}
+            onChange={(e) => setNotesByEx((p) => ({ ...p, [currentEx]: e.target.value }))}
+          />
+
+          <div className="fc-row-between">
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              disabled={activeIdx === 0}
+              onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
+            >
+              <ChevronLeft size={16} /> Prev
+            </Button>
+            {activeIdx < exercises.length - 1 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => setActiveIdx((i) => Math.min(exercises.length - 1, i + 1))}
+              >
+                Next exercise <ChevronRight size={16} />
+              </Button>
+            ) : (
+              <span className="fc-pill lime">Final exercise</span>
+            )}
+          </div>
+
+          <div className="fc-stack-sm" style={{ paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+            <span className="fc-muted-sm">Session effort</span>
+            <div className="fc-segmented">
               {(["easy", "just_right", "hard", "exhausted"] as DifficultyRating[]).map((r) => (
                 <button
                   key={r}
@@ -393,32 +469,33 @@ export function WorkoutLogger({
                 </button>
               ))}
             </div>
-          </div>
 
-          <button type="button" className="btn-primary" onClick={finishWorkout}>
-            <Check size={16} /> Finish & save workout
-          </button>
-        </section>
+            <Button type="button" size="lg" fullWidth onClick={finishWorkout}>
+              <Check size={17} /> Finish & save workout
+            </Button>
+          </div>
+        </div>
       ) : (
-        <section className="section-block">
-          <p className="muted">No lifting exercises scheduled for {todayKey}. Log a run or weigh-in below.</p>
-        </section>
+        <div className="fc-card">
+          <p className="fc-muted-sm">No lifting exercises planned for {todayKey}. Log a run or weigh-in below.</p>
+        </div>
       )}
 
-      <div className="two-col-panels">
-        <section className="section-block">
-          <h2><Footprints size={18} /> Log a Run</h2>
-          <form onSubmit={saveRun} className="stack-md">
-            <div className="form-grid-3">
-              <label className="field">
+      {/* Run & Weigh-in */}
+      <div className="fc-two-col">
+        <section className="fc-card fc-stack-sm">
+          <h3><Footprints size={16} className="text-lime" /> Log a Run</h3>
+          <form onSubmit={saveRun} className="fc-stack-sm">
+            <div className="fc-grid-3">
+              <label className="fc-field">
                 <span>Distance (km)</span>
                 <input type="number" step="0.1" min={0.1} placeholder="4.5" value={km} onChange={(e) => setKm(e.target.value)} />
               </label>
-              <label className="field">
+              <label className="fc-field">
                 <span>Minutes</span>
                 <input type="number" step="0.5" min={1} placeholder="28" value={mn} onChange={(e) => setMn(e.target.value)} />
               </label>
-              <label className="field">
+              <label className="fc-field">
                 <span>Effort</span>
                 <select value={effort} onChange={(e) => setEffort(e.target.value as any)}>
                   <option value="easy">Easy / Zone 2</option>
@@ -428,21 +505,16 @@ export function WorkoutLogger({
                 </select>
               </label>
             </div>
-            <input
-              type="text"
-              placeholder="Run notes (optional)"
-              value={runNote}
-              onChange={(e) => setRunNote(e.target.value)}
-            />
-            <button type="submit" className="btn-secondary">Save run</button>
+            <input type="text" placeholder="Run notes (optional)" value={runNote} onChange={(e) => setRunNote(e.target.value)} />
+            <Button type="submit" variant="secondary" fullWidth>Save run</Button>
           </form>
         </section>
 
-        <section className="section-block">
-          <h2><Scale size={18} /> Quick Weigh-In</h2>
-          <form onSubmit={saveWeighIn} className="stack-md">
-            <label className="field">
-              <span>Morning body weight (kg)</span>
+        <section className="fc-card fc-stack-sm">
+          <h3><Scale size={16} className="text-lime" /> Quick Weigh-In</h3>
+          <form onSubmit={saveWeighIn} className="fc-stack-sm">
+            <label className="fc-field">
+              <span>Morning weight (kg)</span>
               <input
                 type="number"
                 step="0.1"
@@ -453,7 +525,7 @@ export function WorkoutLogger({
                 onChange={(e) => setWeighKg(e.target.value)}
               />
             </label>
-            <button type="submit" className="btn-secondary">Save weigh-in</button>
+            <Button type="submit" variant="secondary" fullWidth>Save weigh-in</Button>
           </form>
         </section>
       </div>

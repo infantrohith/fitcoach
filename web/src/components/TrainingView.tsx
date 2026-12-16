@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, Calendar as CalIcon, CheckCircle2, ChevronLeft, ChevronRight, Dumbbell, Play, Sparkles } from "lucide-react";
+import { ArrowRightLeft, Calendar as CalIcon, CheckCircle2, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { api, sb } from "../lib";
 import { DAYS, type DayKey, type Programme, type RunLogRow, type ScheduleOverride, type Session, type Week, type WorkoutLogRow } from "../types";
 import { dayKeyForDate, formatShortDate, getMonthCalendarDays, localIsoDate } from "../utils/date";
 import { saveWithOfflineFallback } from "../utils/offlineQueue";
 import { getCurrentProgrammeWeek } from "../utils/progression";
+import { Button } from "./ui/Primitives";
 
 interface TrainingViewProps {
   uid: string;
@@ -175,60 +176,50 @@ export function TrainingView({
   const selectedStatus = getDayStatus(selectedIso);
 
   return (
-    <div className="page-stack">
-      <section className="glass-panel hero-session">
-        <div className="hero-top">
+    <div className="fc-stack-md">
+      <div className="fc-card fc-stack-sm">
+        <div className="fc-row-between">
           <div>
-            <p className="eyebrow">
-              Today · {todayKey}, {formatShortDate(todayIso)}
-              {currentProgWeek && ` · Week ${currentProgWeek.week}/${programme?.totalWeeks ?? 12} (${currentProgWeek.phase})`}
-            </p>
-            <h1>{todaySession?.t ?? "Rest & recovery"}</h1>
-            {currentProgWeek && <p className="muted small">{currentProgWeek.intensityNote}</p>}
+            <span className="fc-pill lime">
+              {currentProgWeek ? `Week ${currentProgWeek.week}/${programme?.totalWeeks ?? 12} · ${currentProgWeek.phase}` : todayKey}
+            </span>
+            <h2 style={{ marginTop: 6 }}>{todaySession?.t ?? "Rest & recovery"}</h2>
           </div>
           {todaySession && todaySession.k !== "rest" && (
-            <button type="button" className="btn-primary" onClick={onStartWorkout}>
-              <Play size={16} /> Log session
-            </button>
+            <Button type="button" size="sm" onClick={onStartWorkout}>
+              Start
+            </Button>
           )}
         </div>
-
-        {todaySession?.ex && todaySession.ex.length > 0 ? (
-          <div className="hero-exercises">
+        {todaySession?.ex?.length ? (
+          <div className="fc-row-wrap">
             {todaySession.ex.map((exName) => (
-              <button
-                key={exName}
-                type="button"
-                className="exercise-pill"
-                onClick={() => onInspectExercise(exName)}
-              >
-                <Dumbbell size={14} /> {exName}
+              <button key={exName} type="button" className="fc-filter-chip" onClick={() => onInspectExercise(exName)}>
+                {exName}
               </button>
             ))}
           </div>
-        ) : (
-          <p className="muted small">No heavy lifting scheduled today. Prioritize steps, mobility, or an easy zone-2 run.</p>
-        )}
-      </section>
+        ) : null}
+      </div>
 
-      {msg && <p role="status" className="alert-ok">{msg}</p>}
+      {msg && <p role="status" className="fc-alert ok">{msg}</p>}
 
-      <section className="section-block">
-        <div className="section-title-row">
+      <section className="fc-card fc-stack-sm">
+        <div className="fc-row-between">
           <div>
             <h2>Weekly Schedule</h2>
-            <p className="muted small">
-              {swapFrom ? `Tap another day to swap with ${swapFrom}, or tap ${swapFrom} again to cancel.` : "Tap two days to swap sessions cleanly."}
+            <p className="fc-muted-sm">
+              {swapFrom ? `Tap another day to swap with ${swapFrom}.` : "Tap any two days to swap sessions."}
             </p>
           </div>
           {swapFrom && (
-            <button type="button" className="btn-ghost" onClick={() => setSwapFrom(null)}>
-              Cancel swap
-            </button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSwapFrom(null)}>
+              Cancel
+            </Button>
           )}
         </div>
 
-        <div className="week-grid">
+        <div className="fc-week-cards">
           {DAYS.map((d) => {
             const s = week[d];
             const isToday = d === todayKey;
@@ -239,14 +230,14 @@ export function TrainingView({
                 type="button"
                 disabled={busy}
                 onClick={() => handleSwapDays(d)}
-                className={`week-day-card kind-${s?.k ?? "rest"} ${isToday ? "today" : ""} ${isSwap ? "swapping" : ""}`}
+                className={`fc-week-day-btn kind-${s?.k ?? "rest"} ${isToday ? "today" : ""} ${isSwap ? "swapping" : ""}`}
               >
-                <div className="row-between">
-                  <span className="day-code">{d}</span>
-                  <ArrowRightLeft size={12} className="muted" />
+                <div className="fc-row-between">
+                  <span className="fc-muted-sm" style={{ fontWeight: 700 }}>{d}</span>
+                  <ArrowRightLeft size={12} className="fc-muted" />
                 </div>
-                <strong className="day-session-title">{s?.t ?? "Rest"}</strong>
-                <span className="muted small tabular">
+                <strong style={{ fontSize: "0.84rem" }}>{s?.t ?? "Rest"}</strong>
+                <span className="fc-subtle-sm tabular">
                   {s?.ex?.length ? `${s.ex.length} exercises` : s?.durationMin ? `${s.durationMin} min` : "Recovery"}
                 </span>
               </button>
@@ -255,13 +246,13 @@ export function TrainingView({
         </div>
       </section>
 
-      <section className="section-block">
-        <div className="section-title-row">
-          <h2><CalIcon size={18} /> Monthly Training Calendar</h2>
-          <div className="row-compact">
+      <section className="fc-card fc-stack-sm">
+        <div className="fc-row-between">
+          <h2><CalIcon size={17} className="text-lime" /> Monthly Calendar</h2>
+          <div className="fc-row-wrap">
             <button
               type="button"
-              className="icon-btn"
+              className="fc-icon-btn"
               aria-label="Previous month"
               onClick={() =>
                 setCalDate((c) => (c.month === 0 ? { year: c.year - 1, month: 11 } : { year: c.year, month: c.month - 1 }))
@@ -269,10 +260,10 @@ export function TrainingView({
             >
               <ChevronLeft size={16} />
             </button>
-            <strong className="month-label">{monthLabel}</strong>
+            <strong style={{ fontSize: "0.92rem" }}>{monthLabel}</strong>
             <button
               type="button"
-              className="icon-btn"
+              className="fc-icon-btn"
               aria-label="Next month"
               onClick={() =>
                 setCalDate((c) => (c.month === 11 ? { year: c.year + 1, month: 0 } : { year: c.year, month: c.month + 1 }))
@@ -283,114 +274,81 @@ export function TrainingView({
           </div>
         </div>
 
-        <div className="cal-weekdays">
+        <div className="fc-cal-grid">
           {DAYS.map((d) => (
-            <span key={d} className="muted small">{d}</span>
+            <span key={d} className="fc-subtle-sm">{d}</span>
           ))}
-        </div>
-
-        <div className="cal-grid">
           {monthCells.map((cell) => {
             const st = getDayStatus(cell.iso);
-            const isSel = cell.iso === selectedIso;
-            const isToday = cell.iso === todayIso;
             return (
               <button
                 key={cell.iso}
                 type="button"
                 onClick={() => setSelectedIso(cell.iso)}
-                className={`cal-cell ${cell.inMonth ? "" : "dim"} ${isSel ? "selected" : ""} ${isToday ? "today" : ""}`}
+                className={`fc-cal-cell ${cell.inMonth ? "" : "dim"} ${cell.iso === selectedIso ? "selected" : ""} ${cell.iso === todayIso ? "today" : ""}`}
               >
                 <span className="tabular">{cell.dayNum}</span>
-                <i className={`cal-dot status-${st}`} aria-label={st} />
+                <i className={`fc-cal-dot status-${st}`} aria-label={st} />
               </button>
             );
           })}
         </div>
 
-        <div className="cal-legend">
-          <span><i className="cal-dot status-completed" /> Completed</span>
-          <span><i className="cal-dot status-missed" /> Missed</span>
-          <span><i className="cal-dot status-lift" /> Planned lift</span>
-          <span><i className="cal-dot status-jog" /> Run</span>
-          <span><i className="cal-dot status-rescheduled" /> Rescheduled</span>
-        </div>
-
-        <div className="selected-day-bar">
+        <div className="fc-card-elevated fc-row-between" style={{ flexWrap: "wrap" }}>
           <div>
             <strong>{formatShortDate(selectedIso)}</strong> ·{" "}
             <span className="cap">{selectedStatus}</span> — {selectedSession?.t ?? "Rest"}
           </div>
-          <div className="row-compact">
+          <div className="fc-row-wrap">
             <input
               type="date"
               aria-label="Reschedule to date"
+              style={{ width: "auto" }}
               value={rescheduleTarget}
               onChange={(e) => setRescheduleTarget(e.target.value)}
             />
-            <button
+            <Button
               type="button"
-              className="btn-secondary small-btn"
+              variant="secondary"
+              size="sm"
               disabled={!rescheduleTarget}
               onClick={() => handleDateReschedule(selectedIso, rescheduleTarget)}
             >
               Move workout
-            </button>
+            </Button>
           </div>
         </div>
       </section>
 
-      <section className="section-block">
-        <div className="section-title-row">
+      <section className="fc-card fc-stack-sm">
+        <div className="fc-row-between" style={{ flexWrap: "wrap" }}>
           <div>
-            <h2>12-Week Progression Block</h2>
-            <p className="muted small">
+            <h2>12-Week Block</h2>
+            <p className="fc-muted-sm">
               {programme
-                ? `${programme.title} · Deloads on Weeks 4, 8, 12 · Hold-weight Week 7`
-                : "Structured 12-week progressive overload with deload and hold-weight weeks."}
+                ? `${programme.title} · Deloads Weeks 4, 8, 12 · Hold Week 7`
+                : "Structured 12-week progressive overload"}
             </p>
           </div>
-          <button type="button" className="btn-secondary" disabled={busy} onClick={handlePreviewNextBlock}>
-            <Sparkles size={15} /> Plan next 12-week block
-          </button>
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={handlePreviewNextBlock}>
+            <Sparkles size={14} /> Plan next block
+          </Button>
         </div>
 
-        {programme?.weeks && (
-          <div className="programme-strip">
-            {programme.weeks.map((w) => {
-              const active = currentProgWeek?.week === w.week;
-              return (
-                <div key={w.week} className={`prog-week-chip ${w.phase} ${active ? "active" : ""}`}>
-                  <span className="tabular">W{w.week}</span>
-                  <small className="cap">{w.phase}</small>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
         {nextBlockPreview && (
-          <div className="glass-panel modal-inline stack-md">
-            <div className="row-between">
-              <h3>{nextBlockPreview.programme.title}</h3>
-              <span className="slot-pill">Ready for review</span>
+          <div className="fc-card-elevated fc-stack-sm" style={{ borderColor: "rgba(183,243,74,0.35)" }}>
+            <div className="fc-row-between">
+              <strong>{nextBlockPreview.programme.title}</strong>
+              <span className="fc-pill lime">Preview</span>
             </div>
-            <p className="muted">{nextBlockPreview.rationale}</p>
-            <div className="week-preview-grid">
-              {DAYS.map((d) => (
-                <div key={d} className={`day-chip kind-${nextBlockPreview.week[d].k}`}>
-                  <span className="day-name">{d}</span>
-                  <span className="day-title">{nextBlockPreview.week[d].t}</span>
-                </div>
-              ))}
-            </div>
-            <div className="row-between">
-              <button type="button" className="btn-ghost" onClick={() => setNextBlockPreview(null)}>
+            <p className="fc-muted-sm">{nextBlockPreview.rationale}</p>
+            <div className="fc-row-between">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setNextBlockPreview(null)}>
                 Cancel
-              </button>
-              <button type="button" className="btn-primary" disabled={busy} onClick={handleActivateNextBlock}>
-                <CheckCircle2 size={15} /> Activate next block
-              </button>
+              </Button>
+              <Button type="button" size="sm" disabled={busy} onClick={handleActivateNextBlock}>
+                <CheckCircle2 size={14} /> Activate block
+              </Button>
             </div>
           </div>
         )}

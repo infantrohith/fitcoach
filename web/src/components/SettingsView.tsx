@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Download, LogOut, RefreshCw, Shield, Sparkles, User } from "lucide-react";
+import { Download, LogOut, RefreshCw, Shield, Sparkles, User } from "lucide-react";
 import { api, saveProfile, sb } from "../lib";
 import type {
   DietaryPref,
@@ -14,6 +14,7 @@ import type {
   UserProfile,
   Week,
 } from "../types";
+import { Button } from "./ui/Primitives";
 
 interface SettingsViewProps {
   uid: string;
@@ -29,6 +30,7 @@ interface SettingsViewProps {
   }) => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
+  onToast?: (tone: "success" | "error", msg: string) => void;
 }
 
 const FALLBACK_PROFILE: UserProfile = {
@@ -56,10 +58,10 @@ export function SettingsView({
   onPlanRebuilt,
   canInstallPwa,
   onInstallPwa,
+  onToast,
 }: SettingsViewProps) {
   const [form, setForm] = useState<UserProfile>({ ...FALLBACK_PROFILE, ...(profile ?? {}) });
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
   const [err, setErr] = useState("");
   const [previewRebuild, setPreviewRebuild] = useState<{
     profile: UserProfile;
@@ -78,14 +80,15 @@ export function SettingsView({
     e.preventDefault();
     setBusy(true);
     setErr("");
-    setStatus("");
     try {
       const updated = { ...form, onboarding_completed: true };
       await saveProfile(uid, updated);
       onProfileSaved(updated);
-      setStatus("Profile and preferences saved.");
+      onToast?.("success", "Profile and preferences saved");
     } catch (error) {
-      setErr((error as Error).message);
+      const msg = (error as Error).message;
+      setErr(msg);
+      onToast?.("error", msg);
     } finally {
       setBusy(false);
     }
@@ -94,7 +97,6 @@ export function SettingsView({
   async function handleGenerateRebuild() {
     setBusy(true);
     setErr("");
-    setStatus("");
     try {
       const generated = await api<typeof previewRebuild>("/api/onboarding/generate", {
         ...form,
@@ -102,7 +104,9 @@ export function SettingsView({
       });
       setPreviewRebuild(generated);
     } catch (error) {
-      setErr((error as Error).message);
+      const msg = (error as Error).message;
+      setErr(msg);
+      onToast?.("error", msg);
     } finally {
       setBusy(false);
     }
@@ -117,52 +121,48 @@ export function SettingsView({
       onProfileSaved({ ...previewRebuild.profile, onboarding_completed: true });
       onPlanRebuilt(previewRebuild);
       setPreviewRebuild(null);
-      setStatus("Workout plan, nutrition targets, and grocery list rebuilt.");
+      onToast?.("success", "Workout plan & Indian nutrition targets rebuilt");
     } catch (error) {
-      setErr((error as Error).message);
+      const msg = (error as Error).message;
+      setErr(msg);
+      onToast?.("error", msg);
     } finally {
       setBusy(false);
     }
   }
 
+  const initials = (form.name?.trim()?.[0] || email?.[0] || "F").toUpperCase();
+
   return (
-    <div className="page-stack">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Account & Preferences</p>
-          <h1>Settings</h1>
+    <div className="fc-stack-lg">
+      <header className="fc-row-between" style={{ flexWrap: "wrap" }}>
+        <div className="fc-row-wrap">
+          <span className="fc-avatar" style={{ width: 48, height: 48, fontSize: "1.1rem" }}>
+            {initials}
+          </span>
+          <div>
+            <h1>{form.name || "Profile"}</h1>
+            <p className="fc-muted-sm">{email}</p>
+          </div>
         </div>
-        <button type="button" className="btn-ghost" onClick={() => sb.auth.signOut()}>
-          <LogOut size={16} /> Log out
-        </button>
+        <Button type="button" variant="danger" size="sm" onClick={() => sb.auth.signOut()}>
+          <LogOut size={15} /> Sign out
+        </Button>
       </header>
 
-      <form onSubmit={handleSaveProfile} className="stack-lg">
-        <section className="section-block">
-          <div className="section-title-row">
-            <h2><User size={18} /> Personal Profile & Biometrics</h2>
-          </div>
-          <div className="form-grid-3">
-            <label className="field">
+      <form onSubmit={handleSaveProfile} className="fc-stack-md">
+        <section className="fc-card fc-stack-sm">
+          <h2><User size={17} className="text-lime" /> Measurements & Goal</h2>
+          <div className="fc-grid-3">
+            <label className="fc-field">
               <span>Name</span>
-              <input
-                type="text"
-                value={form.name ?? ""}
-                onChange={(e) => setField("name", e.target.value)}
-                placeholder="Your name"
-              />
+              <input type="text" value={form.name ?? ""} onChange={(e) => setField("name", e.target.value)} placeholder="Your name" />
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Age</span>
-              <input
-                type="number"
-                min={14}
-                max={90}
-                value={form.age}
-                onChange={(e) => setField("age", Number(e.target.value) || 26)}
-              />
+              <input type="number" min={14} max={90} value={form.age} onChange={(e) => setField("age", Number(e.target.value) || 26)} />
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Sex</span>
               <select value={form.sex} onChange={(e) => setField("sex", e.target.value as UserProfile["sex"])}>
                 <option value="male">Male</option>
@@ -170,28 +170,15 @@ export function SettingsView({
                 <option value="other">Neutral</option>
               </select>
             </label>
-            <label className="field">
-              <span>Current weight (kg)</span>
-              <input
-                type="number"
-                min={30}
-                max={250}
-                step="0.5"
-                value={form.weight_kg}
-                onChange={(e) => setField("weight_kg", Number(e.target.value) || 70)}
-              />
+            <label className="fc-field">
+              <span>Weight (kg)</span>
+              <input type="number" min={30} max={250} step="0.5" value={form.weight_kg} onChange={(e) => setField("weight_kg", Number(e.target.value) || 70)} />
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Height (cm)</span>
-              <input
-                type="number"
-                min={110}
-                max={240}
-                value={form.height_cm}
-                onChange={(e) => setField("height_cm", Number(e.target.value) || 170)}
-              />
+              <input type="number" min={110} max={240} value={form.height_cm} onChange={(e) => setField("height_cm", Number(e.target.value) || 170)} />
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Fitness goal</span>
               <select value={form.goal} onChange={(e) => setField("goal", e.target.value as FitnessGoal)}>
                 <option value="fat_loss">Fat loss</option>
@@ -204,19 +191,19 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="section-block">
-          <h2>Training & Equipment Preferences</h2>
-          <div className="form-grid-2">
-            <label className="field">
-              <span>Experience level</span>
+        <section className="fc-card fc-stack-sm">
+          <h2>Training Preferences</h2>
+          <div className="fc-grid-2">
+            <label className="fc-field">
+              <span>Experience</span>
               <select value={form.experience} onChange={(e) => setField("experience", e.target.value as ExperienceLevel)}>
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
                 <option value="advanced">Advanced</option>
               </select>
             </label>
-            <label className="field">
-              <span>Equipment availability</span>
+            <label className="fc-field">
+              <span>Equipment</span>
               <select value={form.equipment} onChange={(e) => setField("equipment", e.target.value as EquipmentTier)}>
                 <option value="full_gym">Full gym</option>
                 <option value="dumbbells_only">Dumbbells & bench</option>
@@ -224,7 +211,7 @@ export function SettingsView({
                 <option value="bodyweight">Bodyweight only</option>
               </select>
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Training days / week</span>
               <select value={form.days_per_week} onChange={(e) => setField("days_per_week", Number(e.target.value))}>
                 {[2, 3, 4, 5, 6].map((d) => (
@@ -232,7 +219,7 @@ export function SettingsView({
                 ))}
               </select>
             </label>
-            <label className="field">
+            <label className="fc-field">
               <span>Session duration</span>
               <select value={form.workout_duration_min} onChange={(e) => setField("workout_duration_min", Number(e.target.value))}>
                 <option value={30}>30 minutes</option>
@@ -241,7 +228,7 @@ export function SettingsView({
                 <option value={75}>75 minutes</option>
               </select>
             </label>
-            <label className="field span-2">
+            <label className="fc-field fc-span-2">
               <span>Jogging preference</span>
               <select value={form.jogging_pref} onChange={(e) => setField("jogging_pref", e.target.value as JoggingPref)}>
                 <option value="none">No jogging</option>
@@ -252,11 +239,11 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="section-block">
-          <h2>Dietary Preferences & Monthly Food Budget</h2>
-          <div className="form-grid-2">
-            <label className="field">
-              <span>Diet type</span>
+        <section className="fc-card fc-stack-sm">
+          <h2>Diet & Indian Budget</h2>
+          <div className="fc-grid-2">
+            <label className="fc-field">
+              <span>Dietary preference</span>
               <select value={form.dietary_pref} onChange={(e) => setField("dietary_pref", e.target.value as DietaryPref)}>
                 <option value="vegetarian">Vegetarian</option>
                 <option value="eggetarian">Eggetarian</option>
@@ -264,76 +251,56 @@ export function SettingsView({
                 <option value="vegan">Vegan</option>
               </select>
             </label>
-            <label className="field">
-              <span>Monthly Indian grocery budget (₹)</span>
-              <input
-                type="number"
-                min={1000}
-                max={50000}
-                step={250}
-                value={form.monthly_budget_inr}
-                onChange={(e) => setField("monthly_budget_inr", Number(e.target.value) || 5000)}
-              />
+            <label className="fc-field">
+              <span>Monthly food budget (₹)</span>
+              <input type="number" min={1000} max={50000} step={250} value={form.monthly_budget_inr} onChange={(e) => setField("monthly_budget_inr", Number(e.target.value) || 5000)} />
             </label>
           </div>
         </section>
 
-        {err && <p role="alert" className="alert-warn">{err}</p>}
-        {status && (
-          <p role="status" className="alert-ok">
-            <CheckCircle2 size={15} /> {status}
-          </p>
-        )}
+        {err && <p role="alert" className="fc-alert warn">{err}</p>}
 
-        <div className="action-bar">
-          <button type="submit" className="btn-primary" disabled={busy}>
-            Save settings
-          </button>
-          <button type="button" className="btn-secondary" disabled={busy} onClick={handleGenerateRebuild}>
-            <RefreshCw size={16} /> Rebuild workout & nutrition plan
-          </button>
+        <div className="fc-row-wrap">
+          <Button type="submit" disabled={busy}>Save profile</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={handleGenerateRebuild}>
+            <RefreshCw size={15} /> Rebuild plan
+          </Button>
         </div>
       </form>
 
       {previewRebuild && (
-        <section className="glass-panel modal-inline stack-md">
-          <h3><Sparkles size={16} /> Confirm Rebuilt Plan</h3>
-          <p className="muted">
-            New targets: <strong>{previewRebuild.nutrition.calories} kcal</strong>,{" "}
-            <strong>{previewRebuild.nutrition.protein_g}g protein</strong>, ₹
+        <section className="fc-card-elevated fc-stack-sm" style={{ borderColor: "rgba(183,243,74,0.35)" }}>
+          <h3><Sparkles size={16} className="text-lime" /> Confirm Rebuilt Plan</h3>
+          <p className="fc-muted-sm">
+            New targets: <strong className="tabular">{previewRebuild.nutrition.calories} kcal</strong> ·{" "}
+            <strong className="tabular">{previewRebuild.nutrition.protein_g}g protein</strong> · ₹
             {previewRebuild.nutrition.monthly_budget_inr.toLocaleString("en-IN")}/month.
           </p>
-          <div className="row-between">
-            <button type="button" className="btn-ghost" onClick={() => setPreviewRebuild(null)}>
+          <div className="fc-row-between">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewRebuild(null)}>
               Cancel
-            </button>
-            <button type="button" className="btn-primary" disabled={busy} onClick={handleApproveRebuild}>
-              Approve & replace current plan
-            </button>
+            </Button>
+            <Button type="button" size="sm" disabled={busy} onClick={handleApproveRebuild}>
+              Approve & replace plan
+            </Button>
           </div>
         </section>
       )}
 
-      <section className="section-block">
-        <h2><Shield size={18} /> Account & App</h2>
-        <div className="kv-list">
-          <div className="kv-row">
-            <span className="muted">Signed-in email</span>
-            <span>{email}</span>
-          </div>
-          <div className="kv-row">
-            <span className="muted">Verification status</span>
-            <span className="badge-ok">Verified</span>
-          </div>
-          {canInstallPwa && (
-            <div className="kv-row">
-              <span className="muted">Install on device</span>
-              <button type="button" className="btn-secondary" onClick={onInstallPwa}>
-                <Download size={15} /> Install FitCoach App
-              </button>
-            </div>
-          )}
+      <section className="fc-card fc-stack-sm">
+        <h2><Shield size={17} className="text-lime" /> Account & App</h2>
+        <div className="fc-kv-row">
+          <span className="fc-muted-sm">Email verification</span>
+          <span className="fc-pill ok">Verified</span>
         </div>
+        {canInstallPwa && (
+          <div className="fc-kv-row" style={{ borderBottom: 0 }}>
+            <span className="fc-muted-sm">Install FitCoach PWA</span>
+            <Button type="button" variant="secondary" size="sm" onClick={onInstallPwa}>
+              <Download size={14} /> Install App
+            </Button>
+          </div>
+        )}
       </section>
     </div>
   );

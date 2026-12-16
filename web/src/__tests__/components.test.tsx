@@ -25,11 +25,12 @@ describe("Frontend Component Tests", () => {
     expect(onSelect).toHaveBeenCalledWith("rear_delts");
   });
 
-  it("ExerciseLibrary filters exercises and displays form details", () => {
+  it("ExerciseLibrary filters exercises and opens detail sheet on click", () => {
     render(<ExerciseLibrary />);
     const search = screen.getByLabelText("Search exercises");
     fireEvent.change(search, { target: { value: "Face pull" } });
-    expect(screen.getAllByText(/Face pull/i).length).toBeGreaterThan(0);
+    const facePullBtn = screen.getByRole("button", { name: /Face pull/i });
+    fireEvent.click(facePullBtn);
     expect(screen.getByText(/Breathing Cue/i)).toBeInTheDocument();
     expect(screen.getByText(/Common Mistakes/i)).toBeInTheDocument();
   });
