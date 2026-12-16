@@ -73,13 +73,13 @@ Legend:
 
 ## 9. Security
 - [x] Supabase JWT verification + email verification enforcement on `/api/*` and RLS on all 11 tables
-- [x] Security headers (`helmet`), normalized `ALLOWED_ORIGINS` CORS, and 100kb payload limit
+- [x] Security headers (`helmet`), normalized `ALLOWED_ORIGINS` + strict Vercel preview/production/localhost CORS (no wildcard), and 100kb payload limit
 - [x] Rate limiting (`express-rate-limit`) on `/api/*` and `/api/coach`
 - [x] Strict Zod input validation & AI output sanitization across all endpoints
 - [x] Secret protection verified (zero service-role or AI keys in `web/` or logs)
 
 ## 10. Testing
-- [x] Backend API & security unit tests (`server/__tests__/api.test.ts` — 6/6 passed)
+- [x] Backend API & security unit tests (`server/__tests__/api.test.ts` — 7/7 passed including CORS origin allow/reject tests)
 - [x] Frontend domain logic tests (`web/src/__tests__/domain.test.ts` — 11/11 passed: progression, calendar, nutrition, offline queue, exercise library)
 - [x] Frontend component tests (`web/src/__tests__/components.test.tsx` — 4/4 passed)
 - [x] Playwright E2E & visual responsive checks (`web/e2e/fitcoach.spec.ts` — 3/3 passed across 390px and 1280px viewports with zero page errors or overflow)
@@ -98,3 +98,4 @@ Legend:
 - **Stage 2 (2026-12-16):** Created `dev` branch, fixed `.gitignore`, added `supabase/migrations/001_fitcoach_v2.sql`, hardened backend (`helmet`, `express-rate-limit`, CORS, email verification enforcement, Zod schemas, safe error handling).
 - **Stage 3–8 (2026-12-16):** Implemented `AuthGate`, `OnboardingFlow`, `SettingsView`, `NutritionView` (Indian budget & protein/₹), `CoachView` + Groq backend (`server/groq.ts`, `server/coachContext.ts`), `TrainingView` (monthly calendar, rescheduling, 12-week progression & next-block generator), `WorkoutLogger` (reps, rest timer, notes, duration, RPE, PRs), 66-exercise `ExerciseLibrary` + 17-muscle `MuscleMap`, offline sync queue, PWA icons & `sw.js`, and Liquid Glass editorial UI.
 - **Stage 9–10 (2026-12-16):** All 6 backend tests, 15 frontend unit/component tests, and 3 Playwright E2E/visual tests pass. Visually inspected 390px and 1280px screenshots and fixed 5 UI polish issues (coach input flex width, pre-filled recommended weights, grocery price column alignment, exercise detail heading wrap, mobile onboarding CTA stacking).
+- **CORS Update (2026-12-16):** Added normalized CORS handling in `server/app.ts` allowing `https://fitcoach-xi-opal.vercel.app`, valid `fitcoach-*-infantrohiths-projects.vercel.app` previews, localhost dev origins, and trimmed `ALLOWED_ORIGINS` without wildcards; verified with 7/7 passing backend tests and `tsc -p .`.

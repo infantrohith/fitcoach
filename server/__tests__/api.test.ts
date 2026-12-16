@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import { createApp } from "../app.js";
+import { createApp, isOriginAllowed, normalizeOrigin } from "../app.js";
 import { askGroq } from "../groq.js";
 
 function createMockSupabase(options?: {
@@ -245,6 +245,53 @@ describe("FitCoach Backend API & Security", () => {
       const nextJson = await nextRes.json();
       expect(nextJson.programme.blockNumber).toBe(2);
       expect(nextJson.rationale).toContain("Block 2");
+    });
+  });
+
+  it("allows production Vercel, project Vercel previews, localhost, and normalized ALLOWED_ORIGINS while rejecting arbitrary origins", async () => {
+    expect(normalizeOrigin("  https://fitcoach-xi-opal.vercel.app/  ")).toBe(
+      "https://fitcoach-xi-opal.vercel.app"
+    );
+    expect(isOriginAllowed("https://fitcoach-xi-opal.vercel.app", [])).toBe(true);
+    expect(isOriginAllowed("https://fitcoach-nf4a7l1g2-infantrohiths-projects.vercel.app", [])).toBe(true);
+    expect(isOriginAllowed("http://localhost:5173", [])).toBe(true);
+    expect(isOriginAllowed("http://127.0.0.1:4173", [])).toBe(true);
+    expect(isOriginAllowed("http://192.168.1.44:5173", ["http://192.168.1.44:5173"])).toBe(true);
+
+    // Reject arbitrary, spoofed, wildcard, or non-project origins
+    expect(isOriginAllowed("https://evil.com", ["*"])).toBe(false);
+    expect(isOriginAllowed("https://fitcoach-xi-opal.vercel.app.evil.com", [])).toBe(false);
+    expect(isOriginAllowed("https://otherapp-123-infantrohiths-projects.vercel.app", [])).toBe(false);
+    expect(isOriginAllowed("https://fitcoach-otheruser.vercel.app", [])).toBe(false);
+    expect(isOriginAllowed("http://fitcoach-xi-opal.vercel.app", [])).toBe(false);
+
+    const db = createMockSupabase();
+    const app = createApp({
+      db,
+      groqApiKey: "",
+      allowedOrigins: [" http://192.168.1.44:5173/ "],
+      enableRateLimit: false,
+    });
+
+    await withServer(app, async (base) => {
+      const okPreflight = await fetch(`${base}/api/onboarding/generate`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://fitcoach-nf4a7l1g2-infantrohiths-projects.vercel.app",
+          "Access-Control-Request-Method": "POST",
+        },
+      });
+      expect(okPreflight.status).toBe(204);
+      expect(okPreflight.headers.get("access-control-allow-origin")).toBe(
+        "https://fitcoach-nf4a7l1g2-infantrohiths-projects.vercel.app"
+      );
+      expect(okPreflight.headers.get("access-control-allow-credentials")).toBe("true");
+
+      const rejected = await fetch(`${base}/health`, {
+        headers: { Origin: "https://evil.example.com" },
+      });
+      expect(rejected.status).toBe(403);
+      expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
     });
   });
 });

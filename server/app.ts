@@ -27,11 +27,28 @@ export interface AuthedRequest extends Request {
   uid?: string;
 }
 
+const PROD_VERCEL_ORIGIN = "https://fitcoach-xi-opal.vercel.app";
+const VERCEL_PREVIEW_PATTERN = /^https:\/\/fitcoach-[a-z0-9-]+-infantrohiths-projects\.vercel\.app$/;
+const LOCAL_DEV_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+
+export function normalizeOrigin(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
 function parseAllowedOrigins(raw?: string): string[] {
   return (raw ?? "")
     .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+    .map(normalizeOrigin)
+    .filter((o) => Boolean(o) && o !== "*");
+}
+
+export function isOriginAllowed(origin: string, configuredOrigins: string[]): boolean {
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return false;
+  if (normalized === PROD_VERCEL_ORIGIN) return true;
+  if (VERCEL_PREVIEW_PATTERN.test(normalized)) return true;
+  if (LOCAL_DEV_PATTERN.test(normalized)) return true;
+  return configuredOrigins.includes(normalized);
 }
 
 export function createApp(deps?: Partial<AppDeps>) {
@@ -40,8 +57,11 @@ export function createApp(deps?: Partial<AppDeps>) {
 
   const groqApiKey = deps?.groqApiKey ?? process.env.GROQ_API_KEY ?? "";
   const groqModel = deps?.groqModel ?? process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile";
-  const allowedOrigins =
-    deps?.allowedOrigins ?? parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+  const allowedOrigins = (
+    deps?.allowedOrigins ?? parseAllowedOrigins(process.env.ALLOWED_ORIGINS)
+  )
+    .map(normalizeOrigin)
+    .filter((o) => Boolean(o) && o !== "*");
   const enableRateLimit = deps?.enableRateLimit ?? process.env.NODE_ENV !== "test";
 
   const app = express();
@@ -57,18 +77,12 @@ export function createApp(deps?: Partial<AppDeps>) {
     cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
-        if (allowedOrigins.length === 0) {
-          return callback(
-            origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")
-              ? null
-              : new Error("Origin not allowed"),
-            origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")
-          );
-        }
-        const ok = allowedOrigins.includes(origin);
+        const ok = isOriginAllowed(origin, allowedOrigins);
         callback(ok ? null : new Error("Origin not allowed"), ok);
       },
       credentials: true,
+      methods: ["GET", "POST", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
     })
   );
 
