@@ -1,76 +1,408 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Session as AuthSession } from "@supabase/supabase-js";
-import { sb, api, loadWeek, DAYS, type Week } from "./lib";
-import { Log, Progress } from "./Track";
+import {
+  Activity,
+  Dumbbell,
+  Home,
+  Sparkles,
+  TrendingUp,
+  User,
+  Utensils,
+} from "lucide-react";
+import { AuthGate, isUserVerified } from "./components/AuthGate";
+import { CoachView } from "./components/CoachView";
+import { HomeView } from "./components/HomeView";
+import { NutritionView } from "./components/NutritionView";
+import { OnboardingFlow } from "./components/OnboardingFlow";
+import { ProgressView } from "./components/ProgressView";
+import { SettingsView } from "./components/SettingsView";
+import { SyncBanner } from "./components/SyncBanner";
+import { WorkoutsHub, type WorkoutsSubTab } from "./components/WorkoutsHub";
+import { BottomSheet, Skeleton, ToastHost, type ToastItem } from "./components/ui/Primitives";
+import { loadPlanBundle, loadProfile, sb, type PlanBundle } from "./lib";
+import type { UserProfile } from "./types";
+import { dayKeyForDate, localIsoDate } from "./utils/date";
+import { readOfflineQueue, syncOfflineQueue } from "./utils/offlineQueue";
 
-type Msg = { r: "u" | "a"; t: string; demo?: boolean };
-type Patch = { summary: string; days: Week; budget?: number };
+type TabId = "home" | "workouts" | "nutrition" | "progress" | "profile";
 
-function Auth() {
-  const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [err, setErr] = useState(""), [up, setUp] = useState(false);
-  async function go(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    const { error } = up ? await sb.auth.signUp({ email, password: pw }) : await sb.auth.signInWithPassword({ email, password: pw });
-    if (error) setErr(error.message);
-    else if (up) setErr("Check your email to confirm, then sign in.");
-  }
-  return (<main className="wrap"><h1>Fit Coach</h1><p className="sub">Sign in to sync your plan across devices.</p>
-    <form className="card" onSubmit={go}>
-      <label>Email<input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" required minLength={8} value={pw} onChange={e => setPw(e.target.value)} /></label>
-      {err && <p role="alert" className="warn">{err}</p>}
-      <button className="btn">{up ? "Create account" : "Sign in"}</button>
-      <button type="button" className="btn ghost" onClick={() => setUp(!up)}>{up ? "I have an account" : "Create an account"}</button>
-    </form></main>);
-}
-
-function Coach({ uid, onChanged }: { uid: string; onChanged: (w: Week) => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false);
-  const [patch, setPatch] = useState<Patch | null>(null), [err, setErr] = useState("");
-  useEffect(() => { sb.from("chat_messages").select("role,content,demo").eq("user_id", uid).order("id").limit(50)
-    .then(({ data }) => setMsgs((data ?? []).map(m => ({ r: m.role === "user" ? "u" : "a", t: m.content, demo: m.demo })))); }, [uid]);
-  async function send(m: string) {
-    if (!m.trim() || busy) return;
-    setBusy(true); setErr(""); setPatch(null); setText(""); setMsgs(x => [...x, { r: "u", t: m }]);
-    try {
-      const o = await api<{ reply: string; patch?: Patch; demo: boolean }>("/api/coach", { message: m });
-      setMsgs(x => [...x, { r: "a", t: o.reply, demo: o.demo }]); setPatch(o.patch ?? null);
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
-  async function apply() {
-    if (!patch) return;
-    try { const o = await api<{ week: Week }>("/api/plan/apply", { patch }); onChanged(o.week); setPatch(null);
-      setMsgs(x => [...x, { r: "a", t: "Applied. Your schedule is updated." }]);
-    } catch (e) { setErr((e as Error).message); }
-  }
-  return (<section className="card"><div className="chat" aria-live="polite">
-    {msgs.length === 0 && <p className="sub">Try: "Move my Wednesday workout to Thursday".</p>}
-    {msgs.map((m, i) => <div key={i} className={"m " + m.r}>{m.t}{m.demo && <div className="tag">Demo reply, not AI-generated</div>}</div>)}
-    {busy && <div className="m a">Thinking…</div>}</div>
-    {patch && <div className="plan"><b>Proposed change</b><p>{patch.summary}</p>
-      <button className="btn" onClick={apply}>Apply change</button> <button className="btn ghost" onClick={() => setPatch(null)}>Cancel</button></div>}
-    {err && <p role="alert" className="warn">{err}</p>}
-    <form className="row" onSubmit={e => { e.preventDefault(); send(text); }}>
-      <input aria-label="Message your coach" value={text} onChange={e => setText(e.target.value)} placeholder="Message your coach" />
-      <button className="btn" disabled={busy}>Send</button></form></section>);
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 export default function App() {
-  const [auth, setAuth] = useState<AuthSession | null>(null), [ready, setReady] = useState(false);
-  const [week, setWeek] = useState<Week | null>(null), [tab, setTab] = useState<"week" | "log" | "progress" | "coach">("week");
-  useEffect(() => {
-    sb.auth.getSession().then(({ data }) => { setAuth(data.session); setReady(true); });
-    const { data } = sb.auth.onAuthStateChange((_e, s) => setAuth(s)); return () => data.subscription.unsubscribe();
+  const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [ready, setReady] = useState(false);
+  const [bundle, setBundle] = useState<PlanBundle | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+
+  const [tab, setTab] = useState<TabId>("home");
+  const [workoutsSubTab, setWorkoutsSubTab] = useState<WorkoutsSubTab>("active");
+  const [inspectExercise, setInspectExercise] = useState<string | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | undefined>(undefined);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  const pushToast = useCallback((tone: "success" | "error", message: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, tone, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
   }, []);
-  useEffect(() => { if (auth) loadWeek(auth.user.id).then(setWeek); else setWeek(null); }, [auth]);
-  if (!ready) return <main className="wrap"><p className="sub">Loading…</p></main>;
-  if (!auth) return <Auth />;
-  const today = DAYS[(new Date().getDay() + 6) % 7], t = week?.[today];
-  return (<main className="wrap"><header className="row"><h1>Fit Coach</h1><button className="btn ghost" onClick={() => sb.auth.signOut()}>Sign out</button></header>
-    <nav className="tabs">{(["week", "log", "progress", "coach"] as const).map(x => <button key={x} aria-current={tab === x} onClick={() => setTab(x)}>{({ week: "Week", log: "Log", progress: "Progress", coach: "Coach" })[x]}</button>)}</nav>
-    {!week ? <p className="sub">Loading your plan…</p> : tab === "week" ? (<>
-      <section className="card hero"><p className="sub">Today, {today}</p><h2>{t?.t}</h2>
-        <ul>{t?.ex.map(e => <li key={e}>{e}</li>)}</ul>{t?.ex.length === 0 && <p className="sub">No lifting today.</p>}</section>
-      <section className="card"><div className="wk">{DAYS.map(d => <div key={d} className={"d " + week[d]?.k + (d === today ? " today" : "")}>{d}<small>{week[d]?.t}</small></div>)}</div></section></>)
-      : tab === "log" ? <Log uid={auth.user.id} today={t} /> : tab === "progress" ? <Progress uid={auth.user.id} /> : <Coach uid={auth.user.id} onChanged={setWeek} />}</main>);
+
+  useEffect(() => {
+    sb.auth.getSession().then(({ data }) => {
+      setAuth(data.session);
+      setReady(true);
+    });
+    const { data } = sb.auth.onAuthStateChange((_event, session) => {
+      setAuth(session);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const verified = isUserVerified(auth);
+  const uid = verified ? auth!.user.id : null;
+
+  const refreshQueueCount = useCallback(() => {
+    if (!uid) {
+      setPendingCount(0);
+      return;
+    }
+    setPendingCount(readOfflineQueue(uid).length);
+  }, [uid]);
+
+  const runSync = useCallback(async () => {
+    if (!uid || !navigator.onLine) return;
+    setSyncing(true);
+    try {
+      const res = await syncOfflineQueue(uid);
+      setPendingCount(res.remainingCount);
+      setSyncError(res.lastError);
+    } finally {
+      setSyncing(false);
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) {
+      setBundle(null);
+      setProfile(null);
+      setProfileLoaded(false);
+      return;
+    }
+    refreshQueueCount();
+    Promise.all([loadPlanBundle(uid), loadProfile(uid)]).then(([b, p]) => {
+      setBundle(b);
+      setProfile(p);
+      setProfileLoaded(true);
+    });
+    runSync();
+  }, [uid, refreshQueueCount, runSync]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      runSync();
+    };
+    const onOffline = () => setOnline(false);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    };
+  }, [runSync]);
+
+  async function handleInstallPwa() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
+
+  if (!ready) {
+    return (
+      <div className="fc-auth-shell">
+        <div className="fc-auth-card fc-stack-md">
+          <Skeleton height={42} />
+          <Skeleton height={160} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!verified || !auth) {
+    return <AuthGate session={auth} onVerifiedSession={(s) => setAuth(s)} />;
+  }
+
+  if (!profileLoaded || !bundle) {
+    return (
+      <div className="fc-auth-shell">
+        <div className="fc-auth-card fc-stack-md">
+          <Skeleton height={48} />
+          <Skeleton height={180} />
+          <Skeleton height={110} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile || !profile.onboarding_completed) {
+    return (
+      <OnboardingFlow
+        onComplete={(generated) => {
+          setProfile(generated.profile);
+          setBundle({
+            week: generated.week,
+            nutrition: generated.nutrition,
+            programme: generated.programme,
+            mealPlan: generated.mealPlan,
+            version: 1,
+          });
+        }}
+      />
+    );
+  }
+
+  const todayKey = dayKeyForDate(localIsoDate());
+  const todaySession = bundle.week[todayKey];
+
+  const navItems: Array<{ id: TabId; label: string; icon: typeof Home }> = [
+    { id: "home", label: "Home", icon: Home },
+    { id: "workouts", label: "Workouts", icon: Dumbbell },
+    { id: "nutrition", label: "Nutrition", icon: Utensils },
+    { id: "progress", label: "Progress", icon: TrendingUp },
+    { id: "profile", label: "Profile", icon: User },
+  ];
+
+  return (
+    <div className="fc-shell">
+      <ToastHost toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))} />
+
+      {/* Desktop Sidebar */}
+      <aside className="fc-sidebar" aria-label="Primary navigation">
+        <div>
+          <div className="fc-sidebar-brand">
+            <span className="fc-brand-mark"><Activity size={18} /></span>
+            <div>
+              <strong style={{ fontFamily: "var(--font-display)" }}>FitCoach</strong>
+              <span className="fc-muted-sm" style={{ display: "block" }}>{profile.name || "Personal"}</span>
+            </div>
+          </div>
+
+          <nav className="fc-sidebar-nav">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={tab === item.id ? "page" : undefined}
+                  className={`fc-side-link ${tab === item.id ? "active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={18} strokeWidth={1.9} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="fc-sidebar-foot fc-stack-sm">
+          <button
+            type="button"
+            className="fc-side-link"
+            onClick={() => setCoachOpen(true)}
+          >
+            <Sparkles size={18} className="text-lime" />
+            <span>AI Coach</span>
+          </button>
+
+          <SyncBanner
+            online={online}
+            pendingCount={pendingCount}
+            syncing={syncing}
+            syncError={syncError}
+            onRetrySync={runSync}
+            canInstall={Boolean(installPrompt)}
+            onInstall={handleInstallPwa}
+          />
+        </div>
+      </aside>
+
+      {/* Main Content Column */}
+      <div className="fc-main">
+        <div className="fc-mobile-topbar">
+          <div className="fc-row-wrap">
+            <span className="fc-brand-mark" style={{ width: 28, height: 28, borderRadius: 8 }}>
+              <Activity size={15} />
+            </span>
+            <strong style={{ fontFamily: "var(--font-display)" }}>FitCoach</strong>
+          </div>
+
+          <div className="fc-row-wrap">
+            <SyncBanner
+              online={online}
+              pendingCount={pendingCount}
+              syncing={syncing}
+              syncError={syncError}
+              onRetrySync={runSync}
+              canInstall={Boolean(installPrompt)}
+              onInstall={handleInstallPwa}
+            />
+            <button
+              type="button"
+              className="fc-icon-btn"
+              aria-label="Open AI Coach"
+              onClick={() => setCoachOpen(true)}
+            >
+              <Sparkles size={16} className="text-lime" />
+            </button>
+          </div>
+        </div>
+
+        <main className="fc-content">
+          <div key={tab} className="fc-page-enter">
+            {tab === "home" && (
+              <HomeView
+                uid={auth.user.id}
+                profile={profile}
+                week={bundle.week}
+                programme={bundle.programme}
+                storedNutrition={bundle.nutrition}
+                onStartWorkout={() => {
+                  setWorkoutsSubTab("active");
+                  setTab("workouts");
+                }}
+                onOpenCoach={() => setCoachOpen(true)}
+                onOpenNutrition={() => setTab("nutrition")}
+                onOpenProfile={() => setTab("profile")}
+                onOpenSchedule={() => {
+                  setWorkoutsSubTab("schedule");
+                  setTab("workouts");
+                }}
+              />
+            )}
+
+            {tab === "workouts" && (
+              <WorkoutsHub
+                uid={auth.user.id}
+                subTab={workoutsSubTab}
+                onSubTabChange={setWorkoutsSubTab}
+                week={bundle.week}
+                programme={bundle.programme}
+                todayKey={todayKey}
+                todaySession={todaySession}
+                inspectExercise={inspectExercise}
+                onInspectExercise={setInspectExercise}
+                onWeekUpdated={(week, programme) =>
+                  setBundle((b) =>
+                    b ? { ...b, week, ...(programme ? { programme } : {}) } : b
+                  )
+                }
+                onSyncedChange={refreshQueueCount}
+                onToast={pushToast}
+              />
+            )}
+
+            {tab === "nutrition" && (
+              <NutritionView
+                uid={auth.user.id}
+                profile={profile}
+                storedNutrition={bundle.nutrition}
+                storedMealPlan={bundle.mealPlan}
+                onSyncedChange={refreshQueueCount}
+                onToast={pushToast}
+              />
+            )}
+
+            {tab === "progress" && (
+              <ProgressView uid={auth.user.id} programme={bundle.programme} />
+            )}
+
+            {tab === "profile" && (
+              <SettingsView
+                uid={auth.user.id}
+                email={auth.user.email ?? ""}
+                profile={profile}
+                onProfileSaved={setProfile}
+                onPlanRebuilt={(rebuilt) =>
+                  setBundle((b) =>
+                    b
+                      ? {
+                          ...b,
+                          week: rebuilt.week,
+                          nutrition: rebuilt.nutrition,
+                          mealPlan: rebuilt.mealPlan,
+                          programme: rebuilt.programme,
+                        }
+                      : b
+                  )
+                }
+                canInstallPwa={Boolean(installPrompt)}
+                onInstallPwa={handleInstallPwa}
+                onToast={pushToast}
+              />
+            )}
+          </div>
+        </main>
+
+        {/* Fixed 5-Tab Mobile Bottom Navigation */}
+        <nav className="fc-bottom-nav fc-glass" aria-label="Mobile navigation">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={tab === item.id ? "page" : undefined}
+                className={`fc-nav-tab ${tab === item.id ? "active" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                <Icon size={19} strokeWidth={2} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* AI Coach Sheet */}
+      <BottomSheet open={coachOpen} onClose={() => setCoachOpen(false)} title="FitCoach AI">
+        <CoachView
+          uid={auth.user.id}
+          onPlanApplied={(res) =>
+            setBundle((b) =>
+              b
+                ? {
+                    ...b,
+                    week: res.week ?? b.week,
+                    nutrition: res.nutrition ?? b.nutrition,
+                    mealPlan: res.mealPlan ?? b.mealPlan,
+                    programme: res.programme ?? b.programme,
+                  }
+                : b
+            )
+          }
+          onToast={pushToast}
+        />
+      </BottomSheet>
+    </div>
+  );
 }
