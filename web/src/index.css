@@ -1337,13 +1337,39 @@ button:focus-visible {
 }
 
 @keyframes fcFadeIn {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fcStaggerIn {
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes fcSlideUp {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fcBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fcToastIn {
+  from { opacity: 0; transform: translateX(18px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes fcPop {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fcChartDraw {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
 }
 
 @keyframes fcShimmer {
@@ -1351,9 +1377,83 @@ button:focus-visible {
   to { background-position: -200% 0; }
 }
 
+.fc-page-enter {
+  animation: fcFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fc-stagger {
+  animation: fcStaggerIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.fc-step-enter,
+.fc-exercise-enter {
+  animation: fcFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fc-hero-workout .fc-btn-primary {
+  box-shadow: 0 8px 24px rgba(183, 243, 74, 0.18);
+}
+
+.fc-set-check {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.fc-set-check:active {
+  transform: scale(0.92);
+}
+
+.fc-set-check.checked {
+  animation: fcPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fc-sheet-backdrop {
+  animation: fcBackdropIn 180ms ease both;
+}
+
+.fc-toast {
+  animation: fcToastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fc-chart-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 0;
+  animation: fcChartDraw 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fc-chart-area {
+  animation: fcBackdropIn 450ms ease both;
+}
+
+.fc-ring-arc {
+  transition: stroke-dashoffset 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fc-nav-tab svg,
+.fc-side-link svg {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fc-nav-tab.active svg,
+.fc-side-link.active svg {
+  transform: scale(1.08);
+}
+
+@media (hover: hover) {
+  .fc-metric-card,
+  .fc-day-pill {
+    transition: border-color 160ms ease, transform 160ms ease;
+  }
+  .fc-metric-card:hover {
+    border-color: rgba(183, 243, 74, 0.22);
+    transform: translateY(-1px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.001ms !important;
   }
 }

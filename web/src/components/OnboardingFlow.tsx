@@ -127,7 +127,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         </div>
 
         {step === 1 && (
-          <div className="fc-stack-md">
+          <div key="step-1" className="fc-stack-md fc-step-enter">
             <div className="fc-stack-xs">
               <h1>Tell your coach where you are starting from</h1>
               <p className="fc-muted-sm">Your biometrics calibrate daily calories, protein, and safe starting volume.</p>
@@ -186,7 +186,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         )}
 
         {step === 2 && (
-          <div className="fc-stack-md">
+          <div key="step-2" className="fc-stack-md fc-step-enter">
             <div className="fc-stack-xs">
               <h1>How and where do you train?</h1>
               <p className="fc-muted-sm">Your weekly schedule protects leg recovery and matches your equipment.</p>
@@ -253,7 +253,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         )}
 
         {step === 3 && (
-          <div className="fc-stack-md">
+          <div key="step-3" className="fc-stack-md fc-step-enter">
             <div className="fc-stack-xs">
               <h1>Nutrition & Indian monthly budget</h1>
               <p className="fc-muted-sm">We optimize protein per ₹ using realistic, editable local food estimates.</p>
@@ -297,7 +297,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         )}
 
         {step === 4 && generated && (
-          <div className="fc-stack-md">
+          <div key="step-4" className="fc-stack-md fc-step-enter">
             <div className="fc-stack-xs">
               <h1>Review your 12-week FitCoach blueprint</h1>
               <p className="fc-muted-sm">Nothing is saved yet. Review your targets, training split, and Indian meal plan below.</p>

@@ -6,6 +6,7 @@ import { DAYS, type MealLog, type NutritionTargets, type Programme, type RunLogR
 import { dayKeyForDate, localIsoDate } from "../utils/date";
 import { estimateNutritionTargets } from "../utils/nutrition";
 import { getCurrentProgrammeWeek } from "../utils/progression";
+import { AnimatedNumber } from "./ui/Motion";
 import { Button, MetricCard, ProgressRing } from "./ui/Primitives";
 
 interface HomeViewProps {
@@ -207,7 +208,11 @@ export function HomeView({
             max={targets.calories}
             color="#B7F34A"
             label="Calories"
-            valueLabel={`${Math.round(consumedCals)} / ${targets.calories}`}
+            valueLabel={
+              <>
+                <AnimatedNumber value={consumedCals} /> / {targets.calories}
+              </>
+            }
             subLabel={`${Math.max(0, targets.calories - Math.round(consumedCals))} kcal left`}
           />
           <ProgressRing
@@ -215,7 +220,11 @@ export function HomeView({
             max={targets.protein_g}
             color="#69C482"
             label="Protein"
-            valueLabel={`${Math.round(consumedProtein)} / ${targets.protein_g} g`}
+            valueLabel={
+              <>
+                <AnimatedNumber value={consumedProtein} /> / {targets.protein_g} g
+              </>
+            }
             subLabel={`${Math.max(0, targets.protein_g - Math.round(consumedProtein))} g remaining`}
           />
         </div>
@@ -226,12 +235,14 @@ export function HomeView({
             value={completedToday ? "Done" : todaySession?.k === "rest" ? "Rest" : "Pending"}
             sub={todayKey}
             accent={completedToday}
+            staggerIndex={0}
             icon={<Flame size={15} />}
           />
           <MetricCard
             label="Body weight"
             value={latestWeight ? `${latestWeight.kg} kg` : `${profile.weight_kg} kg`}
             sub={latestWeight ? "Latest weigh-in" : "Profile baseline"}
+            staggerIndex={1}
             icon={<Scale size={15} />}
           />
         </div>
@@ -246,14 +257,18 @@ export function HomeView({
           </button>
         </div>
         <div className="fc-week-strip">
-          {currentWeekDates.map(({ dayKey, iso }) => {
+          {currentWeekDates.map(({ dayKey, iso }, idx) => {
             const s = week[dayKey];
             const isDone = loggedDates.has(iso);
             const isRest = s?.k === "rest";
             const isMissed = !isDone && !isRest && iso < todayIso && (s?.k === "lift" || s?.k === "jog");
             const isToday = iso === todayIso;
             return (
-              <div key={dayKey} className={`fc-day-pill ${isToday ? "today" : ""}`}>
+              <div
+                key={dayKey}
+                className={`fc-day-pill fc-stagger ${isToday ? "today" : ""}`}
+                style={{ "--i": idx } as React.CSSProperties}
+              >
                 <span className="fc-muted-sm">{dayKey}</span>
                 <span
                   className={`fc-day-indicator ${isDone ? "done" : isMissed ? "missed" : isRest ? "" : "upcoming"}`}

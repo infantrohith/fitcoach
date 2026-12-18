@@ -278,87 +278,89 @@ export default function App() {
         </div>
 
         <main className="fc-content">
-          {tab === "home" && (
-            <HomeView
-              uid={auth.user.id}
-              profile={profile}
-              week={bundle.week}
-              programme={bundle.programme}
-              storedNutrition={bundle.nutrition}
-              onStartWorkout={() => {
-                setWorkoutsSubTab("active");
-                setTab("workouts");
-              }}
-              onOpenCoach={() => setCoachOpen(true)}
-              onOpenNutrition={() => setTab("nutrition")}
-              onOpenProfile={() => setTab("profile")}
-              onOpenSchedule={() => {
-                setWorkoutsSubTab("schedule");
-                setTab("workouts");
-              }}
-            />
-          )}
+          <div key={tab} className="fc-page-enter">
+            {tab === "home" && (
+              <HomeView
+                uid={auth.user.id}
+                profile={profile}
+                week={bundle.week}
+                programme={bundle.programme}
+                storedNutrition={bundle.nutrition}
+                onStartWorkout={() => {
+                  setWorkoutsSubTab("active");
+                  setTab("workouts");
+                }}
+                onOpenCoach={() => setCoachOpen(true)}
+                onOpenNutrition={() => setTab("nutrition")}
+                onOpenProfile={() => setTab("profile")}
+                onOpenSchedule={() => {
+                  setWorkoutsSubTab("schedule");
+                  setTab("workouts");
+                }}
+              />
+            )}
 
-          {tab === "workouts" && (
-            <WorkoutsHub
-              uid={auth.user.id}
-              subTab={workoutsSubTab}
-              onSubTabChange={setWorkoutsSubTab}
-              week={bundle.week}
-              programme={bundle.programme}
-              todayKey={todayKey}
-              todaySession={todaySession}
-              inspectExercise={inspectExercise}
-              onInspectExercise={setInspectExercise}
-              onWeekUpdated={(week, programme) =>
-                setBundle((b) =>
-                  b ? { ...b, week, ...(programme ? { programme } : {}) } : b
-                )
-              }
-              onSyncedChange={refreshQueueCount}
-              onToast={pushToast}
-            />
-          )}
+            {tab === "workouts" && (
+              <WorkoutsHub
+                uid={auth.user.id}
+                subTab={workoutsSubTab}
+                onSubTabChange={setWorkoutsSubTab}
+                week={bundle.week}
+                programme={bundle.programme}
+                todayKey={todayKey}
+                todaySession={todaySession}
+                inspectExercise={inspectExercise}
+                onInspectExercise={setInspectExercise}
+                onWeekUpdated={(week, programme) =>
+                  setBundle((b) =>
+                    b ? { ...b, week, ...(programme ? { programme } : {}) } : b
+                  )
+                }
+                onSyncedChange={refreshQueueCount}
+                onToast={pushToast}
+              />
+            )}
 
-          {tab === "nutrition" && (
-            <NutritionView
-              uid={auth.user.id}
-              profile={profile}
-              storedNutrition={bundle.nutrition}
-              storedMealPlan={bundle.mealPlan}
-              onSyncedChange={refreshQueueCount}
-              onToast={pushToast}
-            />
-          )}
+            {tab === "nutrition" && (
+              <NutritionView
+                uid={auth.user.id}
+                profile={profile}
+                storedNutrition={bundle.nutrition}
+                storedMealPlan={bundle.mealPlan}
+                onSyncedChange={refreshQueueCount}
+                onToast={pushToast}
+              />
+            )}
 
-          {tab === "progress" && (
-            <ProgressView uid={auth.user.id} programme={bundle.programme} />
-          )}
+            {tab === "progress" && (
+              <ProgressView uid={auth.user.id} programme={bundle.programme} />
+            )}
 
-          {tab === "profile" && (
-            <SettingsView
-              uid={auth.user.id}
-              email={auth.user.email ?? ""}
-              profile={profile}
-              onProfileSaved={setProfile}
-              onPlanRebuilt={(rebuilt) =>
-                setBundle((b) =>
-                  b
-                    ? {
-                        ...b,
-                        week: rebuilt.week,
-                        nutrition: rebuilt.nutrition,
-                        mealPlan: rebuilt.mealPlan,
-                        programme: rebuilt.programme,
-                      }
-                    : b
-                )
-              }
-              canInstallPwa={Boolean(installPrompt)}
-              onInstallPwa={handleInstallPwa}
-              onToast={pushToast}
-            />
-          )}
+            {tab === "profile" && (
+              <SettingsView
+                uid={auth.user.id}
+                email={auth.user.email ?? ""}
+                profile={profile}
+                onProfileSaved={setProfile}
+                onPlanRebuilt={(rebuilt) =>
+                  setBundle((b) =>
+                    b
+                      ? {
+                          ...b,
+                          week: rebuilt.week,
+                          nutrition: rebuilt.nutrition,
+                          mealPlan: rebuilt.mealPlan,
+                          programme: rebuilt.programme,
+                        }
+                      : b
+                  )
+                }
+                canInstallPwa={Boolean(installPrompt)}
+                onInstallPwa={handleInstallPwa}
+                onToast={pushToast}
+              />
+            )}
+          </div>
         </main>
 
         {/* Fixed 5-Tab Mobile Bottom Navigation */}

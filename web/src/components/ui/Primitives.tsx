@@ -1,5 +1,6 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { CheckCircle2, AlertTriangle, X } from "lucide-react";
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { useCountUp } from "./Motion";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -33,15 +34,20 @@ export function MetricCard({
   sub,
   accent = false,
   icon,
+  staggerIndex,
 }: {
   label: string;
-  value: string | number;
+  value: ReactNode;
   sub?: string;
   accent?: boolean;
   icon?: ReactNode;
+  staggerIndex?: number;
 }) {
   return (
-    <div className={`fc-metric-card ${accent ? "accent" : ""}`}>
+    <div
+      className={`fc-metric-card fc-stagger ${accent ? "accent" : ""}`}
+      style={staggerIndex !== undefined ? ({ "--i": staggerIndex } as React.CSSProperties) : undefined}
+    >
       <div className="fc-metric-top">
         <span className="fc-metric-label">{label}</span>
         {icon && <span className="fc-metric-icon">{icon}</span>}
@@ -68,13 +74,20 @@ export function ProgressRing({
   stroke?: number;
   color?: string;
   label?: string;
-  valueLabel?: string;
+  valueLabel?: ReactNode;
   subLabel?: string;
 }) {
-  const pct = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  const targetPct = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setMounted(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
+  const animatedPct = useCountUp(mounted ? targetPct * 100 : 0, 520);
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct);
+  const offset = circ * (1 - (mounted ? targetPct : 0));
 
   return (
     <div className="fc-ring-wrap">
@@ -102,7 +115,7 @@ export function ProgressRing({
             className="fc-ring-arc"
           />
         </svg>
-        <span className="fc-ring-center tabular">{Math.round(pct * 100)}%</span>
+        <span className="fc-ring-center tabular">{Math.round(animatedPct)}%</span>
       </div>
       {(label || valueLabel || subLabel) && (
         <div className="fc-ring-meta">
@@ -111,6 +124,46 @@ export function ProgressRing({
           {subLabel && <span className="fc-muted-sm">{subLabel}</span>}
         </div>
       )}
+    </div>
+  );
+}
+
+export function CountdownRing({
+  remaining,
+  total,
+  size = 44,
+}: {
+  remaining: number;
+  total: number;
+  size?: number;
+}) {
+  const stroke = 4;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const pct = total > 0 ? Math.min(1, Math.max(0, remaining / total)) : 0;
+  const offset = circ * (1 - pct);
+
+  return (
+    <div className="fc-ring-box" style={{ width: size, height: size }}>
+      <svg viewBox={`0 0 ${size} ${size}`} className="fc-ring-svg" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.1)" strokeWidth={stroke} fill="none" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke="#B7F34A"
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          className="fc-ring-arc"
+        />
+      </svg>
+      <span className="fc-ring-center tabular" style={{ fontSize: "0.7rem" }}>
+        {remaining}s
+      </span>
     </div>
   );
 }

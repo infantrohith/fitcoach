@@ -12,6 +12,7 @@ import {
   proteinPerRupee,
 } from "../utils/nutrition";
 import { saveWithOfflineFallback } from "../utils/offlineQueue";
+import { AnimatedNumber } from "./ui/Motion";
 import { Button, ProgressBar, ProgressRing } from "./ui/Primitives";
 
 interface NutritionViewProps {
@@ -316,7 +317,11 @@ export function NutritionView({
             max={targets.calories}
             color="#B7F34A"
             label="Daily calories"
-            valueLabel={`${Math.round(totals.calories)} / ${targets.calories} kcal`}
+            valueLabel={
+              <>
+                <AnimatedNumber value={totals.calories} /> / {targets.calories} kcal
+              </>
+            }
             subLabel={`${remainingCals} kcal remaining`}
           />
           <ProgressRing
@@ -324,7 +329,11 @@ export function NutritionView({
             max={targets.protein_g}
             color="#69C482"
             label="Protein target"
-            valueLabel={`${Math.round(totals.protein_g)} / ${targets.protein_g} g`}
+            valueLabel={
+              <>
+                <AnimatedNumber value={totals.protein_g} /> / {targets.protein_g} g
+              </>
+            }
             subLabel={`${Math.max(0, targets.protein_g - Math.round(totals.protein_g))} g left`}
           />
         </div>
@@ -370,14 +379,18 @@ export function NutritionView({
             </div>
 
             <div className="fc-two-col">
-              {(["breakfast", "lunch", "snack", "dinner"] as MealSlotType[]).map((slotType) => {
+              {(["breakfast", "lunch", "snack", "dinner"] as MealSlotType[]).map((slotType, idx) => {
                 const planned = mealSchedule.find((m) => m.slot === slotType);
                 const slotLogs = logs
-                  .map((l, idx) => ({ l, idx }))
+                  .map((l, i) => ({ l, idx: i }))
                   .filter(({ l }) => l.slot === slotType);
 
                 return (
-                  <article key={slotType} className="fc-card fc-stack-sm">
+                  <article
+                    key={slotType}
+                    className="fc-card fc-stack-sm fc-stagger"
+                    style={{ "--i": idx } as React.CSSProperties}
+                  >
                     <div className="fc-row-between">
                       <span className="fc-pill lime">{SLOT_LABELS[slotType]}</span>
                       {planned && <span className="fc-muted-sm tabular">~₹{planned.approx_cost_inr}</span>}

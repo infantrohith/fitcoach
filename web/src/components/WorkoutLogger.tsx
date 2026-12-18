@@ -7,7 +7,8 @@ import { localIsoDate } from "../utils/date";
 import { saveWithOfflineFallback } from "../utils/offlineQueue";
 import { computePersonalRecords, estimateE1RM, getCurrentProgrammeWeek, recommendNextWeight } from "../utils/progression";
 import { ExerciseVisual } from "./ExerciseVisual";
-import { Button, ProgressBar } from "./ui/Primitives";
+import { triggerSubtleHaptic } from "./ui/Motion";
+import { Button, CountdownRing, ProgressBar } from "./ui/Primitives";
 
 interface WorkoutLoggerProps {
   uid: string;
@@ -40,6 +41,7 @@ export function WorkoutLogger({
   const [durationSec, setDurationSec] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
   const [restLeft, setRestLeft] = useState(0);
+  const [restTotal, setRestTotal] = useState(90);
   const [prBanner, setPrBanner] = useState<string[]>([]);
   const [msg, setMsg] = useState("");
 
@@ -112,7 +114,9 @@ export function WorkoutLogger({
       [ex]: (prev[ex] ?? []).map((s, i) => (i === idx ? { ...s, ...patch } : s)),
     }));
     if (patch.done) {
+      triggerSubtleHaptic(12);
       if (!timerRunning) setTimerRunning(true);
+      setRestTotal(90);
       setRestLeft(90);
     }
   }
@@ -193,6 +197,7 @@ export function WorkoutLogger({
       payload: { rows },
     });
     setTimerRunning(false);
+    triggerSubtleHaptic([15, 45, 20]);
     setPrBanner(newPrs);
     setHistory((prev) => [...rows, ...prev]);
     const text = res.synced
@@ -299,12 +304,27 @@ export function WorkoutLogger({
           </span>
           <div className="fc-row-wrap">
             {restLeft > 0 ? (
-              <button type="button" className="fc-pill lime" style={{ cursor: "pointer" }} onClick={() => setRestLeft(0)}>
-                <span className="tabular">{restLeft}s</span> · Tap to stop
+              <button
+                type="button"
+                className="fc-row-wrap"
+                style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }}
+                aria-label="Stop rest timer"
+                onClick={() => setRestLeft(0)}
+              >
+                <CountdownRing remaining={restLeft} total={restTotal} />
+                <span className="fc-pill lime">Tap to clear</span>
               </button>
             ) : (
               [60, 90, 120].map((sec) => (
-                <button key={sec} type="button" className="fc-filter-chip" onClick={() => setRestLeft(sec)}>
+                <button
+                  key={sec}
+                  type="button"
+                  className="fc-filter-chip"
+                  onClick={() => {
+                    setRestTotal(sec);
+                    setRestLeft(sec);
+                  }}
+                >
                   {sec}s
                 </button>
               ))
@@ -340,28 +360,29 @@ export function WorkoutLogger({
             })}
           </div>
 
-          <div className="fc-row-between">
-            <div className="fc-row-wrap" style={{ flex: 1 }}>
-              <div className="fc-ex-thumb">
-                <ExerciseVisual pattern={currentMeta?.movementPattern ?? "push"} />
+          <div key={currentEx} className="fc-exercise-enter fc-stack-md">
+            <div className="fc-row-between">
+              <div className="fc-row-wrap" style={{ flex: 1 }}>
+                <div className="fc-ex-thumb">
+                  <ExerciseVisual pattern={currentMeta?.movementPattern ?? "push"} />
+                </div>
+                <div className="fc-stack-xs" style={{ flex: 1, minWidth: 160 }}>
+                  <span className="fc-muted-sm tabular">
+                    Exercise {activeIdx + 1} of {exercises.length}
+                    {currentMeta ? ` · ${MUSCLE_LABELS[currentMeta.primaryMuscle]}` : ""}
+                  </span>
+                  <h2>{currentEx}</h2>
+                </div>
               </div>
-              <div className="fc-stack-xs" style={{ flex: 1, minWidth: 160 }}>
-                <span className="fc-muted-sm tabular">
-                  Exercise {activeIdx + 1} of {exercises.length}
-                  {currentMeta ? ` · ${MUSCLE_LABELS[currentMeta.primaryMuscle]}` : ""}
-                </span>
-                <h2>{currentEx}</h2>
-              </div>
+              <button
+                type="button"
+                className="fc-icon-btn"
+                aria-label={`View ${currentEx} instructions`}
+                onClick={() => onInspectExercise(currentEx)}
+              >
+                <HelpCircle size={17} />
+              </button>
             </div>
-            <button
-              type="button"
-              className="fc-icon-btn"
-              aria-label={`View ${currentEx} instructions`}
-              onClick={() => onInspectExercise(currentEx)}
-            >
-              <HelpCircle size={17} />
-            </button>
-          </div>
 
           {currentRec && (
             <div className="fc-card-elevated">
@@ -453,6 +474,7 @@ export function WorkoutLogger({
             ) : (
               <span className="fc-pill lime">Final exercise</span>
             )}
+          </div>
           </div>
 
           <div className="fc-stack-sm" style={{ paddingTop: 10, borderTop: "1px solid var(--border)" }}>

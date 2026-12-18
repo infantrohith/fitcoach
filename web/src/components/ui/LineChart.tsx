@@ -61,7 +61,7 @@ export function LineChart({
         <span className="fc-muted-sm">
           {points[0].label} — {points[points.length - 1].label}
         </span>
-        <span className="fc-chart-active-val tabular">
+        <span className="fc-chart-active-val tabular" key={selected.label}>
           {selected.label}: <strong>{Math.round(selected.value * 10) / 10} {unit}</strong>
         </span>
       </div>
@@ -89,7 +89,7 @@ export function LineChart({
           );
         })}
 
-        <polygon points={areaPoints} fill={`url(#${gradId})`} />
+        <polygon points={areaPoints} fill={`url(#${gradId})`} className="fc-chart-area" />
         <polyline
           points={linePoints}
           fill="none"
@@ -97,6 +97,8 @@ export function LineChart({
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
+          pathLength={1000}
+          className="fc-chart-line"
         />
 
         {coords.map((c, idx) => {
@@ -110,6 +112,7 @@ export function LineChart({
                 fill={isSelected ? "#090B09" : color}
                 stroke={color}
                 strokeWidth={isSelected ? 2.5 : 0}
+                style={{ transition: "r 140ms ease, stroke-width 140ms ease" }}
               />
               <circle
                 cx={c.x}
