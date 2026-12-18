@@ -128,7 +128,7 @@ export function CoachView({ uid, onPlanApplied, onToast }: CoachViewProps) {
       </div>
 
       {showAudit && (
-        <div className="fc-card-elevated fc-stack-sm">
+        <div className="fc-card-elevated fc-stack-sm fc-expand-enter">
           <h3>Approved Plan Changes</h3>
           {audits.length === 0 ? (
             <p className="fc-muted-sm">No approved coach changes recorded yet.</p>
@@ -178,7 +178,7 @@ export function CoachView({ uid, onPlanApplied, onToast }: CoachViewProps) {
       </div>
 
       {patch && (
-        <div className="fc-card-elevated fc-stack-sm" style={{ borderColor: "rgba(183,243,74,0.35)" }}>
+        <div className="fc-card-elevated fc-stack-sm fc-expand-enter" style={{ borderColor: "rgba(183,243,74,0.35)" }}>
           <div className="fc-row-between">
             <strong>Proposed change</strong>
             <span className="fc-pill lime">Awaiting approval</span>

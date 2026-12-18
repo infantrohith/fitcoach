@@ -627,7 +627,7 @@ export function NutritionView({
                   </div>
 
                   {isOpen && alts.length > 0 && (
-                    <div className="fc-card-elevated fc-stack-xs" style={{ width: "100%" }}>
+                    <div className="fc-card-elevated fc-stack-xs fc-expand-enter" style={{ width: "100%" }}>
                       <span className="fc-muted-sm">Substitute with:</span>
                       <div className="fc-row-wrap">
                         {alts.map((alt) => (

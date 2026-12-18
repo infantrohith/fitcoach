@@ -88,11 +88,18 @@ export function ProgressRing({
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ * (1 - (mounted ? targetPct : 0));
+  const gradId = `fc-ring-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
 
   return (
     <div className="fc-ring-wrap">
       <div className="fc-ring-box" style={{ width: size, height: size }}>
         <svg viewBox={`0 0 ${size} ${size}`} className="fc-ring-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={color} stopOpacity="1" />
+              <stop offset="100%" stopColor={color} stopOpacity="0.72" />
+            </linearGradient>
+          </defs>
           <circle
             cx={size / 2}
             cy={size / 2}
@@ -105,7 +112,7 @@ export function ProgressRing({
             cx={size / 2}
             cy={size / 2}
             r={r}
-            stroke={color}
+            stroke={`url(#${gradId})`}
             strokeWidth={stroke}
             fill="none"
             strokeLinecap="round"
@@ -208,6 +215,23 @@ export function BottomSheet({
   title: string;
   children: ReactNode;
 }) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+    } else if (rendered) {
+      setClosing(true);
+      const t = window.setTimeout(() => {
+        setRendered(false);
+        setClosing(false);
+      }, 170);
+      return () => window.clearTimeout(t);
+    }
+  }, [open, rendered]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -217,10 +241,16 @@ export function BottomSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
-    <div className="fc-sheet-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+    <div
+      className={`fc-sheet-backdrop ${closing ? "closing" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
       <div className="fc-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="fc-sheet-handle" aria-hidden="true" />
         <div className="fc-sheet-header">
